@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Card, Notice, Stat, ms } from "@/components/ui";
 import { Embedder, webgpuInfo } from "@/lib/client/embedder";
 import { downloadJson, embedAll, search, type IndexedRow, type SearchHit } from "@/lib/client/search";
-import { COSINE_THRESHOLD, MODEL_ID, MODEL_REVISION, type Backend } from "@/lib/config";
+import { COSINE_THRESHOLD, type Backend } from "@/lib/config";
 import { parseCsv } from "@/lib/input";
 import { cosine } from "@/lib/vectors";
 
@@ -38,7 +38,13 @@ export default function CalibratePage() {
     webgpuInfo().then(setGpu);
     fetch("/data/sample-courses.csv")
       .then((r) => r.text())
-      .then((t) => setRows(parseCsv(t).rows.slice(0, 50).map((r) => ({ id: r.id, title: r.title, text: r.text, vector: null }))));
+      .then((t) =>
+        setRows(
+          parseCsv(t)
+            .rows.slice(0, 50)
+            .map((r) => ({ id: r.id, title: r.title, text: r.text, vector: null })),
+        ),
+      );
   }, []);
 
   const runBackend = async (backend: Backend, texts: string[]): Promise<{ run: BackendRun; embedder: Embedder }> => {
@@ -52,6 +58,7 @@ export default function CalibratePage() {
   const calibrate = async () => {
     setError(null);
     setReport(null);
+    setHits(null);
     const texts = rows.map((r) => r.text!);
     const runs: BackendRun[] = [];
     try {
@@ -104,66 +111,98 @@ export default function CalibratePage() {
   return (
     <div className="space-y-5">
       <div className="max-w-3xl">
-        <h1 className="text-2xl font-semibold tracking-tight">Calibrate this browser</h1>
-        <p className="mt-1 text-sm text-black/65">
-          Step 1 of the demo: embed {rows.length || 50} known passages on CPU (WebAssembly) and GPU (WebGPU) with {MODEL_ID} at
-          revision <span className="mono">{MODEL_REVISION.slice(0, 10)}</span>, compare them by cosine similarity, and try local
-          search on the first ten descriptions. Run it on every target browser before benchmarking. The spot-check threshold is
-          frozen at <strong>{COSINE_THRESHOLD}</strong>.
-        </p>
+        <h1>Calibrate</h1>
+        <p className="mt-1.5 text-muted">Compare CPU and GPU speed and accuracy on {rows.length || 50} sample passages.</p>
       </div>
 
       <Card title="CPU vs GPU">
         <div className="mb-3 text-sm">
-          WebGPU: {gpu === null ? "checking…" : gpu.available ? <Badge tone="good">{gpu.adapter}</Badge> : <Badge tone="warn">{gpu.reason}</Badge>}
+          WebGPU ·{" "}
+          {gpu === null ? (
+            "checking…"
+          ) : gpu.available ? (
+            <Badge tone="good">{gpu.adapter}</Badge>
+          ) : (
+            <Badge tone="warn">{gpu.reason}</Badge>
+          )}
         </div>
-        <div className="flex items-center gap-2">
-          <Button disabled={!rows.length} busy={!!busy} onClick={calibrate}>Run calibration on {rows.length} passages</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={!rows.length || !gpu} busy={!!busy} onClick={calibrate}>
+            Run calibration
+          </Button>
           {busy && <span className="text-sm text-black/60">{busy}</span>}
-          {report && <Button variant="secondary" onClick={() => downloadJson("calibration-report.json", report)}>Download report</Button>}
+          {report && (
+            <Button variant="secondary" onClick={() => downloadJson("calibration-report.json", report)}>
+              Download report
+            </Button>
+          )}
         </div>
-        {error && <div className="mt-3"><Notice tone="bad">{error}</Notice></div>}
+        {error && (
+          <div className="mt-3">
+            <Notice tone="bad">{error}</Notice>
+          </div>
+        )}
         {report && (
           <div className="mt-4 space-y-3">
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
               {report.runs.map((r) => (
-                <Stat key={r.backend} label={`${r.backend.toUpperCase()} warm rate`} value={`${r.rate.toFixed(1)}/s`} hint={`cold start ${ms(r.coldStartMs)} · ${ms(r.embedMs)} for ${report.passages}`} />
+                <Stat
+                  key={r.backend}
+                  label={`${r.backend.toUpperCase()} warm rate`}
+                  value={`${r.rate.toFixed(1)}/s`}
+                  hint={`cold start ${ms(r.coldStartMs)} · ${ms(r.embedMs)} for ${report.passages}`}
+                />
               ))}
             </div>
             {report.comparison ? (
               <div className="text-sm">
                 Min cosine <span className="mono">{report.comparison.min.toFixed(6)}</span> · 5th percentile{" "}
-                <span className="mono">{report.comparison.p05.toFixed(6)}</span> · mean <span className="mono">{report.comparison.mean.toFixed(6)}</span>{" "}
+                <span className="mono">{report.comparison.p05.toFixed(6)}</span> · mean{" "}
+                <span className="mono">{report.comparison.mean.toFixed(6)}</span>{" "}
                 {report.comparison.below === 0 ? (
-                  <Badge tone="good">all {report.passages} ≥ {COSINE_THRESHOLD}: threshold holds</Badge>
+                  <Badge tone="good">
+                    All {report.passages} ≥ {COSINE_THRESHOLD}
+                  </Badge>
                 ) : (
-                  <Badge tone="bad">{report.comparison.below} below {COSINE_THRESHOLD}: do not benchmark on this browser</Badge>
+                  <Badge tone="bad">
+                    {report.comparison.below} below {COSINE_THRESHOLD} · Skip this browser
+                  </Badge>
                 )}
               </div>
             ) : (
-              <Notice tone="warn">Only one backend ran, so there is nothing to compare. Use a WebGPU-capable browser for the GPU side.</Notice>
+              <Notice tone="warn">CPU results only. GPU comparison requires WebGPU.</Notice>
             )}
           </div>
         )}
       </Card>
 
-      <Card title="Local search on ten descriptions">
-        <div className="flex gap-2">
-          <input className="flex-1 rounded-md border border-black/15 px-2 py-1.5 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSearch()} />
-          <Button disabled={!cpuVectors} onClick={doSearch}>Search</Button>
-        </div>
-        {!cpuVectors && <p className="mt-2 text-xs text-black/50">Run calibration first; search uses its CPU vectors.</p>}
-        {hits && (
-          <ol className="mt-3 space-y-1 text-sm">
-            {hits.map((h) => (
-              <li key={h.id}>
-                <span className="mono mr-2 text-xs">{h.score.toFixed(4)}</span>
-                <strong>{h.title}</strong> <span className="text-xs text-black/50">{h.excerpt}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Card>
+      {cpuVectors && !busy && (
+        <Card title="Search 10 sample courses">
+          <div className="flex gap-2">
+            <input
+              aria-label="Search sample courses"
+              className="field flex-1"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && doSearch()}
+            />
+            <Button disabled={!cpuVectors} onClick={doSearch}>
+              Search
+            </Button>
+          </div>
+
+          {hits && (
+            <ol className="mt-3 space-y-1 text-sm">
+              {hits.map((h) => (
+                <li key={h.id}>
+                  <span className="mono mr-2 text-xs">{h.score.toFixed(4)}</span>
+                  <strong>{h.title}</strong> <span className="text-xs text-black/50">{h.excerpt}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { CheckCircle2, Download, Search, Timer } from "lucide-react";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import type { Address, Hex } from "viem";
 import { RequireSession } from "@/components/WalletButton";
@@ -7,7 +8,16 @@ import { Badge, Button, Card, Notice, ProgressBar, Stat, ms, short } from "@/com
 import { ApiError, api } from "@/lib/client/api";
 import { cpuEmbedder } from "@/lib/client/embedder";
 import { confirmFunding, confirmTx } from "@/lib/client/jobs";
-import { downloadJson, embedAll, loadEvalQueries, runEvalQueries, search, type IndexedRow, type QueryResult, type SearchHit } from "@/lib/client/search";
+import {
+  downloadJson,
+  embedAll,
+  loadEvalQueries,
+  runEvalQueries,
+  search,
+  type IndexedRow,
+  type QueryResult,
+  type SearchHit,
+} from "@/lib/client/search";
 import { errorMessage, escrow } from "@/lib/client/wallet";
 import { BATCH_SIZE, COSINE_THRESHOLD, JOB_POLL_MS, explorerTx, formatEth } from "@/lib/config";
 import { cosine } from "@/lib/vectors";
@@ -75,7 +85,7 @@ interface OutputRow extends IndexedRow {
 export default function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   return (
-    <RequireSession>
+    <RequireSession title="Job details">
       <JobDashboard id={id} />
     </RequireSession>
   );
@@ -86,9 +96,11 @@ function TxLink({ hash, label }: { hash: string | null; label: string }) {
   const url = explorerTx(hash);
   return (
     <div className="text-xs">
-      {label}:{" "}
+      {label}{" "}
       {url ? (
-        <a className="mono text-accent underline" href={url} target="_blank" rel="noreferrer">{short(hash)}</a>
+        <a className="mono text-accent underline" href={url} target="_blank" rel="noreferrer">
+          {short(hash)}
+        </a>
       ) : (
         <span className="mono">{short(hash)}</span>
       )}
@@ -148,8 +160,23 @@ function JobDashboard({ id }: { id: string }) {
           const row = b.rows[pick];
           const { vectors } = await embedder.embed([row.text]);
           const c = cosine(vectors[0], row.vector);
-          const res = await api<{ verdict: string }>("/api/review", { body: { leaseId: b.leaseId, sampledRowId: row.rowId, cosine: c } });
-          setChecks((l) => [{ leaseId: b.leaseId, provider: b.provider, backend: b.backend, rowId: row.rowId, cosine: c, verdict: res.verdict, at: Date.now() }, ...l].slice(0, 200));
+          const res = await api<{ verdict: string }>("/api/review", {
+            body: { leaseId: b.leaseId, sampledRowId: row.rowId, cosine: c },
+          });
+          setChecks((l) =>
+            [
+              {
+                leaseId: b.leaseId,
+                provider: b.provider,
+                backend: b.backend,
+                rowId: row.rowId,
+                cosine: c,
+                verdict: res.verdict,
+                at: Date.now(),
+              },
+              ...l,
+            ].slice(0, 200),
+          );
         }
         setCheckError(null);
       } catch (err) {
@@ -196,7 +223,13 @@ function JobDashboard({ id }: { id: string }) {
 
   const settle = async () => {
     if (!wallet) return;
-    if (unfinished > 0 && !confirm(`${unfinished} rows are not accepted yet and will not be paid. Settling stops all work on this job. Continue?`)) return;
+    if (
+      unfinished > 0 &&
+      !confirm(
+        `${unfinished} rows are not accepted yet and will not be paid. Settling stops all work on this job. Continue?`,
+      )
+    )
+      return;
     setActionError(null);
     try {
       setAction("Freezing the job and building the receipt…");
@@ -217,7 +250,7 @@ function JobDashboard({ id }: { id: string }) {
     if (!wallet) return;
     setActionError(null);
     try {
-      setAction("Confirm refundExpired in MetaMask…");
+      setAction("Confirm the refund in MetaMask…");
       const tx = await escrow.refundExpired(wallet as Address, job.chainJobId);
       setAction("Recording refund…");
       await confirmTx(`/api/jobs/${job.id}/refund`, tx);
@@ -230,23 +263,25 @@ function JobDashboard({ id }: { id: string }) {
   };
 
   const statusTone = job.status === "settled" ? "good" : job.status === "refunded" ? "warn" : job.expired ? "bad" : "accent";
-  const statusText = job.status === "funded" && job.expired ? "expired" : job.status;
+  const statusText = (job.status === "funded" || job.status === "settling") && job.expired ? "expired" : job.status;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Job <span className="mono">{job.id.slice(0, 8)}</span></h1>
+        <h1 className="wrap-anywhere">{job.label || `Job ${job.id.slice(0, 8)}`}</h1>
         <Badge tone={statusTone}>{statusText}</Badge>
-        {job.label && <Badge>{job.label}</Badge>}
-        <Badge>{job.compute === "auto" ? "CPU + GPU" : `${job.compute.toUpperCase()} only`}</Badge>
+        <Badge>{job.compute === "auto" ? "Auto" : `${job.compute.toUpperCase()} only`}</Badge>
         {remaining !== null && job.status !== "settled" && job.status !== "refunded" && (
-          <span className={`mono ml-auto rounded px-2 py-1 text-lg ${remaining < 60_000 ? "bg-bad/10 text-bad" : "bg-black/5"}`}>
+          <span
+            className={`mono ml-auto flex items-center gap-2 rounded px-2 py-1 text-sm ${remaining < 60_000 ? "bg-bad/10 text-bad" : "bg-black/5"}`}
+          >
+            <Timer size={15} aria-label="Time left" />
             {Math.floor(remaining / 60_000)}:{String(Math.floor((remaining % 60_000) / 1000)).padStart(2, "0")}
           </span>
         )}
       </div>
 
-      {job.waitingFor && <Notice tone="warn">Waiting for {job.waitingFor}. Your compute choice is preserved; work resumes when an eligible provider returns.</Notice>}
+      {job.waitingFor && <Notice tone="warn">Waiting for {job.waitingFor}. Work resumes automatically.</Notice>}
       {actionError && <Notice tone="bad">{actionError}</Notice>}
       {action && <Notice tone="accent">{action}</Notice>}
 
@@ -254,36 +289,54 @@ function JobDashboard({ id }: { id: string }) {
 
       {job.status !== "draft" && (
         <>
-          <Card title="Progress">
-            <ProgressBar
-              total={job.rowCount}
-              parts={[
-                { label: "accepted", value: job.counts.accepted, className: "bg-good" },
-                { label: "in review", value: job.counts.review, className: "bg-accent/60" },
-                { label: "computing", value: job.counts.leased, className: "bg-accent/30" },
-                { label: "failed", value: job.counts.failed, className: "bg-bad" },
-              ]}
-            />
-            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-6">
-              <Stat label="Accepted" value={`${job.counts.accepted}/${job.rowCount}`} />
-              <Stat label="Pending" value={job.counts.pending} />
-              <Stat label="Computing / review" value={`${job.counts.leased} / ${job.counts.review}`} />
-              <Stat label="Failed" value={job.counts.failed} />
-              <Stat label="Retries" value={job.retries} hint={`${job.lateRejections} late results rejected`} />
-              <Stat label="Elapsed" value={ms((job.completedAt ?? now) - (job.fundedAt ?? now))} hint={job.completedAt ? "complete" : "since funding"} />
+          {job.complete && !job.counts.failed ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+              <span className="flex items-center gap-1.5 font-medium text-good">
+                <CheckCircle2 size={16} />
+                {job.counts.accepted}/{job.rowCount} accepted
+              </span>
+              {job.completedAt && job.fundedAt && <span>{ms(job.completedAt - job.fundedAt)}</span>}
+              {job.retries > 0 && <span>Retries {job.retries}</span>}
+              {job.lateRejections > 0 && <span>{job.lateRejections} late results rejected</span>}
             </div>
-          </Card>
-
+          ) : (
+            <Card title="Progress">
+              <ProgressBar
+                total={job.rowCount}
+                parts={[
+                  { label: "accepted", value: job.counts.accepted, className: "bg-good" },
+                  { label: "in review", value: job.counts.review, className: "bg-accent/60" },
+                  { label: "computing", value: job.counts.leased, className: "bg-accent/30" },
+                  { label: "failed", value: job.counts.failed, className: "bg-bad" },
+                ]}
+              />
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                <Stat label="Accepted" value={`${job.counts.accepted}/${job.rowCount}`} />
+                <Stat label="Pending" value={job.counts.pending} />
+                <Stat label="Active / review" value={`${job.counts.leased} / ${job.counts.review}`} />
+                <Stat label="Failed" value={job.counts.failed} />
+                <Stat
+                  label="Retries"
+                  value={job.retries}
+                  hint={job.lateRejections ? `${job.lateRejections} late results rejected` : undefined}
+                />
+                <Stat
+                  label="Elapsed"
+                  value={ms((job.completedAt ?? job.settledAt ?? job.refundedAt ?? now) - (job.fundedAt ?? now))}
+                />
+              </div>
+            </Card>
+          )}
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card title="Providers (frozen at funding)">
-              <ul className="space-y-2 text-sm">
+            <Card title="Providers">
+              <ul className="space-y-3 text-sm">
                 {job.providers.map((p, i) => (
-                  <li key={p.wallet} className="flex items-center gap-2">
+                  <li key={p.wallet} className="flex flex-wrap items-center gap-2">
                     <span className="mono">{short(p.wallet)}</span>
                     <Badge tone={p.backend === "gpu" ? "accent" : "neutral"}>{p.backend.toUpperCase()}</Badge>
                     <Badge tone={p.ready ? "good" : "neutral"}>{p.ready ? "online" : "offline"}</Badge>
-                    <span className="ml-auto text-black/65">
-                      {p.accepted} accepted · {formatEth(BigInt(p.accepted) * unit)} ETH
+                    <span className="w-full text-[13px] text-muted">
+                      {p.accepted} accepted · {formatEth(BigInt(p.accepted) * unit)} test ETH
                       {job.settleCounts && <> · settled {job.settleCounts[i]}</>}
                     </span>
                   </li>
@@ -293,66 +346,99 @@ function JobDashboard({ id }: { id: string }) {
 
             <Card title="Escrow">
               <div className="space-y-1 text-sm">
-                <div>Deposit: <span className="mono">{formatEth(BigInt(job.quoteWei))}</span> test ETH ({job.rowCount} × {formatEth(unit)})</div>
+                <div>
+                  Deposit <span className="mono">{formatEth(BigInt(job.quoteWei))}</span> test ETH ({job.rowCount} ×{" "}
+                  {formatEth(unit)})
+                </div>
                 <TxLink hash={job.fundTx} label="Funding" />
                 <TxLink hash={job.settleTx} label="Settlement" />
                 <TxLink hash={job.refundTx} label="Refund" />
                 {job.status === "settled" && job.settleCounts && (
                   <div className="text-xs text-black/65">
-                    Paid {formatEth(BigInt(job.settleCounts.reduce((a, b) => a + b, 0)) * unit)}; returned{" "}
-                    {formatEth(BigInt(job.quoteWei) - BigInt(job.settleCounts.reduce((a, b) => a + b, 0)) * unit)} to you as credit. Withdraw it from the Requester page.
+                    Paid {formatEth(BigInt(job.settleCounts.reduce((a, b) => a + b, 0)) * unit)} · Returned{" "}
+                    {formatEth(BigInt(job.quoteWei) - BigInt(job.settleCounts.reduce((a, b) => a + b, 0)) * unit)} test ETH
+                    as credit.
                   </div>
                 )}
-                {job.purgeAt && (
-                  <div className="text-xs text-black/50">
-                    {job.purged ? "Server copies of text and vectors were deleted." : `Server copies will be deleted ${new Date(job.purgeAt).toLocaleString()}.`}
+                {job.purgeAt && (job.settledAt || job.refundedAt || job.expired) && (
+                  <div className="text-xs text-muted">
+                    {job.purged
+                      ? "Server copies of text and vectors were deleted."
+                      : `Server copies expire ${new Date(job.purgeAt).toLocaleString()}.`}
                   </div>
                 )}
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {(job.status === "funded" || job.status === "settling") && !job.expired && (
                   <Button busy={!!action} onClick={settle}>
-                    {job.status === "settling" ? "Finish settlement" : unfinished ? `Settle now (${job.counts.accepted} accepted)` : "Approve and settle"}
+                    {job.status === "settling"
+                      ? "Finish settlement"
+                      : unfinished
+                        ? `Settle now (${job.counts.accepted} accepted)`
+                        : "Approve and settle"}
                   </Button>
                 )}
                 {(job.status === "funded" || job.status === "settling") && job.expired && (
-                  <Button variant="secondary" busy={!!action} onClick={refund}>Close expired job and refund deposit</Button>
+                  <Button variant="secondary" busy={!!action} onClick={refund}>
+                    Refund deposit
+                  </Button>
                 )}
               </div>
-              {job.status === "settling" && <p className="mt-2 text-xs text-black/55">Work is frozen. Approve the receipt in MetaMask before the deadline.</p>}
+              {job.status === "settling" && !job.expired && (
+                <p className="mt-2 text-xs text-muted">
+                  Work is frozen. Approve the receipt in MetaMask before the deadline.
+                </p>
+              )}
             </Card>
           </div>
 
-          <Card title="Spot checks" right={<span className="text-xs text-black/50">threshold cosine ≥ {COSINE_THRESHOLD} · {job.quarantined} batch(es) quarantined</span>}>
-            <p className="mb-2 text-xs text-black/55">
-              When a batch arrives, this browser picks one random row and recomputes it on CPU. One check catches a single corrupt
-              row in a {BATCH_SIZE}-row batch only {(100 / BATCH_SIZE).toFixed(2)}% of the time, and cannot prove the claimed
-              hardware: keep this to trusted classmates and use Full verification for evaluation data.
+          {job.counts.accepted > 0 && !job.purged && <OutputPanel job={job} />}
+
+          {checkError && <Notice tone="bad">{checkError}</Notice>}
+          <details className="rounded-xl border border-line px-5 py-4">
+            <summary className="font-medium">
+              Spot checks{" "}
+              <span className="ml-2 text-xs font-normal text-muted">
+                Cosine ≥ {COSINE_THRESHOLD} · {job.quarantined} quarantined
+              </span>
+            </summary>
+            <p className="my-3 text-[13px] text-muted">
+              One random CPU check per {BATCH_SIZE} rows catches a single bad row {(100 / BATCH_SIZE).toFixed(2)}% of the
+              time. It can’t verify hardware. Use trusted providers and verify all rows for evaluation.
             </p>
-            {checkError && <Notice tone="bad">{checkError}</Notice>}
             {checks.length === 0 ? (
               <p className="text-sm text-black/50">{live ? "Waiting for batches…" : "No spot checks in this session."}</p>
             ) : (
               <div className="max-h-56 overflow-auto">
                 <table className="w-full text-xs">
-                  <thead className="text-left text-black/55"><tr><th>Batch</th><th>Provider</th><th>Row</th><th>Cosine</th><th>Verdict</th></tr></thead>
+                  <thead className="text-left text-black/55">
+                    <tr>
+                      <th>Batch</th>
+                      <th>Provider</th>
+                      <th>Row</th>
+                      <th>Cosine</th>
+                      <th>Verdict</th>
+                    </tr>
+                  </thead>
                   <tbody>
                     {checks.map((c) => (
                       <tr key={c.leaseId} className="border-t border-black/5">
                         <td className="mono py-1">{c.leaseId.slice(0, 8)}</td>
-                        <td className="mono">{short(c.provider)} {c.backend.toUpperCase()}</td>
+                        <td className="mono">
+                          {short(c.provider)} {c.backend.toUpperCase()}
+                        </td>
                         <td className="mono">{c.rowId}</td>
                         <td className="mono">{c.cosine.toFixed(5)}</td>
-                        <td><Badge tone={c.verdict === "accepted" ? "good" : "bad"}>{c.verdict}</Badge></td>
+                        <td>
+                          <Badge tone={c.verdict === "accepted" ? "good" : "bad"}>{c.verdict}</Badge>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-          </Card>
-
-          {job.counts.accepted > 0 && !job.purged && <OutputPanel job={job} />}
+          </details>
         </>
       )}
     </div>
@@ -362,15 +448,26 @@ function JobDashboard({ id }: { id: string }) {
 function DraftPanel({ job, busy, onFund }: { job: JobView; busy: boolean; onFund: (tx?: string) => void }) {
   const [tx, setTx] = useState("");
   return (
-    <Card title="Draft (not funded)">
+    <Card title="Fund draft">
       <p className="mb-3 text-sm">
-        Deposit <span className="mono">{formatEth(BigInt(job.quoteWei))}</span> test ETH for {job.rowCount} texts with providers{" "}
-        {job.providers.map((p) => short(p.wallet)).join(" and ")}. Manifest <span className="mono">{short(job.manifestHash)}</span>.
+        Deposit <span className="mono">{formatEth(BigInt(job.quoteWei))}</span> test ETH for {job.rowCount} texts with
+        providers {job.providers.map((p) => short(p.wallet)).join(" and ")}. Manifest{" "}
+        <span className="mono">{short(job.manifestHash)}</span>.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button busy={busy} onClick={() => onFund()}>Fund in MetaMask</Button>
-        <input className="mono w-96 rounded-md border border-black/15 px-2 py-1 text-xs" placeholder="…or paste a funding transaction hash" value={tx} onChange={(e) => setTx(e.target.value.trim())} />
-        <Button variant="secondary" disabled={!/^0x[0-9a-fA-F]{64}$/.test(tx)} busy={busy} onClick={() => onFund(tx)}>Verify transaction</Button>
+        <Button busy={busy} onClick={() => onFund()}>
+          Fund in MetaMask
+        </Button>
+        <input
+          className="field mono sm:max-w-xs"
+          aria-label="Funding transaction hash"
+          placeholder="Funding transaction hash"
+          value={tx}
+          onChange={(e) => setTx(e.target.value.trim())}
+        />
+        <Button variant="secondary" disabled={!/^0x[0-9a-fA-F]{64}$/.test(tx)} busy={busy} onClick={() => onFund(tx)}>
+          Verify transaction
+        </Button>
       </div>
     </Card>
   );
@@ -379,11 +476,16 @@ function DraftPanel({ job, busy, onFund }: { job: JobView; busy: boolean; onFund
 function OutputPanel({ job }: { job: JobView }) {
   const [rows, setRows] = useState<OutputRow[] | null>(null);
   const [loadedFor, setLoadedFor] = useState(-1);
-  const [query, setQuery] = useState("how computers learn from examples");
+  const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [verify, setVerify] = useState<{ checked: number; min: number; mean: number; below: { id: string; cosine: number }[] } | null>(null);
+  const [verify, setVerify] = useState<{
+    checked: number;
+    min: number;
+    mean: number;
+    below: { id: string; cosine: number }[];
+  } | null>(null);
   const [evalResult, setEvalResult] = useState<QueryResult[] | null>(null);
   const [evalSaved, setEvalSaved] = useState(false);
 
@@ -423,7 +525,10 @@ function OutputPanel({ job }: { job: JobView }) {
     run("verify", async () => {
       const [r, e] = await Promise.all([ensureRows(), cpuEmbedder()]);
       const accepted = r.filter((x) => x.vector && x.text);
-      const { vectors } = await embedAll(e, accepted.map((x) => x.text!));
+      const { vectors } = await embedAll(
+        e,
+        accepted.map((x) => x.text!),
+      );
       const cos = accepted.map((x, i) => ({ id: x.id, cosine: cosine(vectors[i], x.vector!) }));
       setVerify({
         checked: cos.length,
@@ -459,61 +564,107 @@ function OutputPanel({ job }: { job: JobView }) {
     });
 
   return (
-    <Card title="Output" right={<Badge tone={job.complete && job.counts.failed === 0 ? "good" : "warn"}>{job.complete && job.counts.failed === 0 ? "complete" : `partial: ${job.rowCount - job.counts.accepted} missing`}</Badge>}>
-      <div className="flex flex-wrap gap-2">
-        <input className="min-w-72 flex-1 rounded-md border border-black/15 px-2 py-1.5 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSearch()} />
-        <Button busy={busy === "search"} onClick={doSearch}>Search top 5</Button>
-        <Button variant="secondary" busy={busy === "export"} onClick={doExport}>Export JSON</Button>
-      </div>
-      <p className="mt-1 text-xs text-black/50">The query is embedded in this browser with the same model and settings; ranking is the dot product of normalized vectors. No per-query fee.</p>
-      {error && <div className="mt-2"><Notice tone="bad">{error}</Notice></div>}
+    <Card
+      title="Output"
+      right={
+        <Badge tone={job.complete && job.counts.failed === 0 ? "good" : "warn"}>
+          {job.complete && job.counts.failed === 0 ? "complete" : `partial: ${job.rowCount - job.counts.accepted} missing`}
+        </Badge>
+      }
+    >
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (query.trim() && !busy) doSearch();
+        }}
+      >
+        <input
+          className="field flex-1 basis-56"
+          aria-label="Search passages"
+          placeholder="Search by meaning…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <Button type="submit" disabled={!query.trim() || !!busy} busy={busy === "search"}>
+          <Search size={15} />
+          Search
+        </Button>
+        <Button type="button" variant="secondary" disabled={!!busy} busy={busy === "export"} onClick={doExport}>
+          <Download size={15} />
+          Export JSON
+        </Button>
+      </form>
+      <p className="mt-2 text-xs text-muted">Top 5 matches · Free local search</p>
+      {error && (
+        <div className="mt-2">
+          <Notice tone="bad">{error}</Notice>
+        </div>
+      )}
       {hits && (
-        <ol className="mt-3 space-y-2">
+        <ol className="mt-3 divide-y divide-line">
           {hits.map((h, i) => (
-            <li key={h.id} className="rounded-md border border-black/10 p-2 text-sm">
+            <li key={h.id} className="py-3 text-sm wrap-anywhere">
               <div className="flex items-center gap-2">
                 <span className="text-black/40">{i + 1}.</span>
-                <strong>{h.title}</strong>
-                <span className="mono text-xs text-black/45">{h.id}</span>
+                <strong className="font-medium">{h.title}</strong>
+                {h.title !== h.id && <span className="mono text-xs text-muted">{h.id}</span>}
                 <span className="mono ml-auto text-xs">{h.score.toFixed(4)}</span>
               </div>
-              <p className="mt-1 text-xs text-black/65">{h.excerpt}</p>
+              <p className="mt-1 text-[13px] text-muted">{h.excerpt}</p>
             </li>
           ))}
         </ol>
       )}
 
-      <div className="mt-5 grid gap-4 border-t border-black/10 pt-4 md:grid-cols-2">
-        <div className="space-y-2 text-sm">
-          <div className="font-medium">Full verification</div>
-          <p className="text-xs text-black/55">Recompute every accepted row on this CPU and compare by cosine similarity. Use it for the evaluation dataset.</p>
-          <Button variant="secondary" busy={busy === "verify"} onClick={doVerify}>Run full comparison</Button>
-          {verify && (
-            <div className="text-xs">
-              {verify.checked} rows · min cosine <span className="mono">{verify.min.toFixed(6)}</span> · mean <span className="mono">{verify.mean.toFixed(6)}</span> ·{" "}
-              <Badge tone={verify.below.length ? "bad" : "good"}>{verify.below.length} below {COSINE_THRESHOLD}</Badge>
-            </div>
-          )}
-        </div>
-        <div className="space-y-2 text-sm">
-          <div className="font-medium">Evaluation run</div>
-          <p className="text-xs text-black/55">Run the five preselected queries and record completion time, cold start and retries under the label “{job.label || "remote"}”.</p>
-          <div className="flex gap-2">
-            <Button variant="secondary" busy={busy === "eval"} onClick={doEval}>Run queries</Button>
-            <Button variant="secondary" disabled={!evalResult || !job.completedAt || evalSaved} busy={busy === "save"} onClick={saveEval}>{evalSaved ? "Recorded" : "Record run"}</Button>
+      <details className="mt-4 border-t border-line pt-4">
+        <summary className="text-[13px] font-medium">Verification and evaluation</summary>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2 text-sm">
+            <div className="font-medium">Full verification</div>
+            <p className="text-xs text-black/55">Recheck all accepted passages on this CPU.</p>
+            <Button variant="secondary" disabled={!!busy} busy={busy === "verify"} onClick={doVerify}>
+              Run full comparison
+            </Button>
+            {verify && (
+              <div className="text-xs">
+                {verify.checked} rows · min cosine <span className="mono">{verify.min.toFixed(6)}</span> · mean{" "}
+                <span className="mono">{verify.mean.toFixed(6)}</span> ·{" "}
+                <Badge tone={verify.below.length ? "bad" : "good"}>
+                  {verify.below.length} below {COSINE_THRESHOLD}
+                </Badge>
+              </div>
+            )}
           </div>
-          {!job.completedAt && <p className="text-xs text-black/50">Recording needs a finished job.</p>}
-          {evalResult && (
-            <ul className="text-xs">
-              {evalResult.map((q) => (
-                <li key={q.query}>
-                  <Badge tone={q.found ? "good" : "bad"}>{q.hits}/5</Badge> {q.query}
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="space-y-2 text-sm wrap-anywhere">
+            <div className="font-medium">Evaluation run</div>
+            <p className="text-xs text-black/55">Test five queries under “{job.label || "remote"}”.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" disabled={!!busy} busy={busy === "eval"} onClick={doEval}>
+                Run queries
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={!!busy || !evalResult || !job.completedAt || evalSaved}
+                busy={busy === "save"}
+                onClick={saveEval}
+              >
+                {evalSaved ? "Recorded" : "Record run"}
+              </Button>
+            </div>
+            {!job.completedAt && <p className="text-xs text-muted">Recording needs a finished job.</p>}
+            {evalResult && (
+              <ul className="text-xs">
+                {evalResult.map((q) => (
+                  <li key={q.query}>
+                    <Badge tone={q.found ? "good" : "bad"}>{q.hits}/5</Badge> {q.query}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
-      </div>
+      </details>
     </Card>
   );
 }

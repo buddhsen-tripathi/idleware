@@ -80,8 +80,15 @@ export class ProviderRuntime {
           adapter: navigator.userAgent,
         },
       });
+      if (this.stopped) {
+        // Stop may have been pressed while the qualification request was in flight.
+        this.beaconOffline();
+        return;
+      }
       this.set({ phase: "ready", firstInferenceMs: first.ms, warmRate, minCosine: res.minCosine });
     } catch (err) {
+      // Terminating the worker rejects the pending load or test batch.
+      if (this.stopped) return;
       const msg = err instanceof Error ? err.message : String(err);
       this.embedder?.terminate();
       this.embedder = null;

@@ -25,7 +25,7 @@ const WARM_RUNS = 5;
 
 export default function EvalPage() {
   return (
-    <RequireSession>
+    <RequireSession title="Evaluate">
       <EvalView />
     </RequireSession>
   );
@@ -45,7 +45,9 @@ function EvalView() {
   useEffect(() => {
     load();
     webgpuInfo().then((g) => setGpuOk(g.available));
-    fetch("/data/sample-courses.csv").then((r) => r.text()).then((t) => setTexts(parseCsv(t).rows));
+    fetch("/data/sample-courses.csv")
+      .then((r) => r.text())
+      .then((t) => setTexts(parseCsv(t).rows));
   }, [load]);
 
   const runLocal = async () => {
@@ -59,10 +61,25 @@ function EvalView() {
       const queries = await loadEvalQueries();
       for (let i = 1; i <= WARM_RUNS; i++) {
         setBusy(`Warm run ${i}/${WARM_RUNS}: embedding ${texts.length} passages…`);
-        const { vectors, ms: completionMs } = await embedAll(e, texts.map((t) => t.text));
-        const results = await runEvalQueries(e, texts.map((t, j) => ({ ...t, vector: vectors[j] })), queries);
+        const { vectors, ms: completionMs } = await embedAll(
+          e,
+          texts.map((t) => t.text),
+        );
+        const results = await runEvalQueries(
+          e,
+          texts.map((t, j) => ({ ...t, vector: vectors[j] })),
+          queries,
+        );
         await api("/api/eval", {
-          body: { label: `${label}-${backend}`, kind: "local", rowCount: texts.length, completionMs, coldStartMs, retries: 0, queries: results },
+          body: {
+            label: `${label}-${backend}`,
+            kind: "local",
+            rowCount: texts.length,
+            completionMs,
+            coldStartMs,
+            retries: 0,
+            queries: results,
+          },
         });
       }
       await load();
@@ -93,77 +110,113 @@ function EvalView() {
   return (
     <div className="space-y-5">
       <div className="max-w-3xl">
-        <h1 className="text-2xl font-semibold tracking-tight">Evaluation</h1>
-        <p className="mt-1 text-sm text-black/65">
-          Compare local execution, one remote GPU and mixed CPU/GPU over five warm runs each. Remote runs are recorded from a
-          finished job&apos;s Output panel (label the job, e.g. <code>remote-gpu</code> or <code>mixed</code>). Completion time is
-          measured from funding to the last accepted row; cold start is reported separately.
-        </p>
+        <h1>Evaluate</h1>
+        <p className="mt-1.5 text-muted">Compare five warm runs per label. Record remote runs from a completed job.</p>
       </div>
 
       <Card title="Local baseline">
-        <div className="flex flex-wrap items-end gap-3 text-sm">
-          <label>
+        <div className="grid items-end gap-3 text-sm sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto]">
+          <label className="min-w-0">
             <div className="text-xs text-black/55">Dataset ({texts.length} rows)</div>
-            <input
-              type="file"
-              accept=".csv"
-              onChange={async (ev) => {
-                const f = ev.target.files?.[0];
-                if (!f) return;
-                const parsed = parseCsv(await f.text());
-                setTexts(parsed.rows.filter((r) => !r.flags.length));
-                setSource(f.name);
-              }}
-            />
-            <div className="text-xs text-black/45">{source}</div>
+            <span className="field mt-1 flex cursor-pointer items-center truncate text-[13px] hover:bg-surface has-focus-visible:outline-2">
+              <span className="truncate">{source}</span>
+              <input
+                className="sr-only"
+                type="file"
+                accept=".csv"
+                onChange={async (ev) => {
+                  const f = ev.target.files?.[0];
+                  if (!f) return;
+                  const parsed = parseCsv(await f.text());
+                  setTexts(parsed.rows.filter((r) => !r.flags.length));
+                  setSource(f.name);
+                }}
+              />
+            </span>
           </label>
-          <label>
+          <label className="min-w-0">
             <div className="text-xs text-black/55">Backend</div>
-            <select className="rounded-md border border-black/15 px-2 py-1" value={backend} onChange={(e) => setBackend(e.target.value as Backend)}>
-              <option value="cpu">CPU (WebAssembly)</option>
-              <option value="gpu" disabled={!gpuOk}>GPU (WebGPU)</option>
+            <select className="field mt-1" value={backend} onChange={(e) => setBackend(e.target.value as Backend)}>
+              <option value="cpu">CPU</option>
+              <option value="gpu" disabled={!gpuOk}>
+                GPU
+              </option>
             </select>
           </label>
-          <label>
+          <label className="min-w-0">
             <div className="text-xs text-black/55">Label</div>
-            <input className="rounded-md border border-black/15 px-2 py-1" value={label} onChange={(e) => setLabel(e.target.value)} />
+            <input className="field mt-1" value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
-          <Button disabled={!texts.length} busy={!!busy} onClick={runLocal}>Run {WARM_RUNS} warm runs</Button>
+          <Button disabled={!texts.length} busy={!!busy} onClick={runLocal}>
+            Run baseline
+          </Button>
         </div>
         {busy && <p className="mt-2 text-sm text-black/60">{busy}</p>}
-        {error && <div className="mt-2"><Notice tone="bad">{error}</Notice></div>}
+        {error && (
+          <div className="mt-2">
+            <Notice tone="bad">{error}</Notice>
+          </div>
+        )}
       </Card>
 
-      <Card title="Results" right={runs.length > 0 && <Button variant="secondary" onClick={() => downloadJson("evaluation.json", { groups, runs })}>Download JSON</Button>}>
+      <Card
+        title="Results"
+        right={
+          runs.length > 0 && (
+            <Button variant="secondary" onClick={() => downloadJson("evaluation.json", { groups, runs })}>
+              Download JSON
+            </Button>
+          )
+        }
+      >
         {groups.length === 0 ? (
           <p className="text-sm text-black/50">No runs recorded yet.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-black/55">
-              <tr><th className="py-1">Label</th><th>Runs</th><th>Rows</th><th>Median completion</th><th>Median cold start</th><th>Retries (total)</th><th>Queries with a relevant top-5 hit</th></tr>
-            </thead>
-            <tbody>
-              {groups.map((g) => (
-                <tr key={g.label} className="border-t border-black/5 align-top">
-                  <td className="py-2 font-medium">{g.label}</td>
-                  <td>{g.runs}{g.runs < WARM_RUNS && <span className="text-xs text-warn"> (need {WARM_RUNS})</span>}</td>
-                  <td>{g.rows}</td>
-                  <td className="mono">{ms(g.completion)}</td>
-                  <td className="mono">{ms(g.coldStart)}</td>
-                  <td>{g.retries}</td>
-                  <td>
-                    <div>{g.queriesFound ?? "–"}/{g.queryCount} (median)</div>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {g.perQuery.map((q) => (
-                        <span key={q.query} title={q.query}><Badge tone={q.found ? "good" : "bad"}>{q.hits}/5</Badge></span>
-                      ))}
-                    </div>
-                  </td>
+          <div className="overflow-auto">
+            <table className="w-full text-[13px]">
+              <thead className="text-left text-xs text-black/55">
+                <tr>
+                  <th className="py-1">Label</th>
+                  <th>Runs</th>
+                  <th>Rows</th>
+                  <th>Median time</th>
+                  <th>Cold start</th>
+                  <th>Retries</th>
+                  <th>Top-5 matches</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <tr key={g.label} className="border-t border-black/5 align-top">
+                    <td className="py-2 font-medium">{g.label}</td>
+                    <td>
+                      {g.runs}
+                      {g.runs < WARM_RUNS && <span className="text-xs text-warn"> (need {WARM_RUNS})</span>}
+                    </td>
+                    <td>{g.rows}</td>
+                    <td className="mono">{ms(g.completion)}</td>
+                    <td className="mono">{ms(g.coldStart)}</td>
+                    <td>{g.retries}</td>
+                    <td>
+                      <div>
+                        {g.queriesFound ?? "–"}/{g.queryCount}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {g.perQuery.map((q) => (
+                          <span key={q.query} title={q.query}>
+                            <Badge tone={q.found ? "good" : "bad"}>{q.hits}/5</Badge>
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-muted">
+              Medians for completion, cold start and queries with a relevant match. Retries are totals.
+            </p>
+          </div>
         )}
       </Card>
     </div>

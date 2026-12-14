@@ -1,55 +1,68 @@
 "use client";
+
+import { useEffect, useState } from "react";
+import { ArrowUpRight, LogOut, Wallet } from "lucide-react";
+import { hasMetaMask } from "@/lib/client/wallet";
 import { useSession } from "./Session";
 import { Button, short } from "./ui";
-import { hasMetaMask } from "@/lib/client/wallet";
-import { useEffect, useState } from "react";
 
 export function WalletButton() {
-  const { wallet, loading, signIn, signOut, error } = useSession();
-  const [mm, setMm] = useState(true);
-  useEffect(() => setMm(hasMetaMask()), []);
-  if (loading) return <span className="text-sm text-black/50">…</span>;
-  if (!mm)
+  const { wallet, loading, signIn, signOut } = useSession();
+  const [installed, setInstalled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setInstalled(hasMetaMask()), []);
+  if (loading) return <span className="h-8 w-32 rounded-lg bg-surface" />;
+  if (wallet)
     return (
-      <a className="text-sm text-accent underline" href="https://metamask.io/download/" target="_blank" rel="noreferrer">
-        Install MetaMask
+      <div className="flex items-center gap-1">
+        <span className="mono flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-xs" title={wallet}>
+          <Wallet size={15} />
+          {short(wallet)}
+        </span>
+        <button aria-label="Sign out" title="Sign out" className="icon-button" onClick={signOut}>
+          <LogOut size={16} />
+        </button>
+      </div>
+    );
+  if (!installed)
+    return (
+      <a
+        className="inline-flex items-center gap-2 rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-white hover:bg-zinc-700"
+        href="https://metamask.io/download/"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Install MetaMask <ArrowUpRight size={15} />
       </a>
     );
   return (
-    <div className="flex items-center gap-2">
-      {error && <span className="max-w-64 truncate text-xs text-bad" title={error}>{error}</span>}
-      {wallet ? (
-        <>
-          <span className="mono rounded bg-black/5 px-2 py-1 text-xs">{short(wallet)}</span>
-          <Button variant="ghost" onClick={signOut}>Sign out</Button>
-        </>
-      ) : (
-        <Button onClick={signIn}>Sign in with MetaMask</Button>
-      )}
-    </div>
+    <Button
+      busy={busy}
+      title="Sign in with MetaMask"
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await signIn();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {!busy && <Wallet size={16} />} {busy ? "Connecting…" : "Connect wallet"}
+    </Button>
   );
 }
 
-export function RequireSession({ children }: { children: React.ReactNode }) {
-  const { wallet, loading, signIn, mismatch } = useSession();
+export function RequireSession({ children, title }: { children: React.ReactNode; title: string }) {
+  const { wallet, loading } = useSession();
   if (loading) return null;
   if (!wallet)
     return (
-      <div className="mx-auto mt-16 max-w-md rounded-lg border border-black/10 bg-white p-6 text-center">
-        <p className="mb-4 text-sm text-black/70">
-          Sign in with MetaMask on Ethereum Sepolia. You sign a login message (no gas); transactions get their own prompts.
-        </p>
-        <Button onClick={signIn}>Sign in with MetaMask</Button>
+      <div className="mx-auto flex min-h-[50vh] max-w-xs flex-col items-center justify-center gap-3 text-center">
+        <Wallet size={28} className="text-muted" />
+        <h1>{title}</h1>
+        <p className="text-muted">Connect your MetaMask wallet to continue. Signing in costs no gas.</p>
       </div>
     );
-  return (
-    <>
-      {mismatch && (
-        <div className="mb-4 rounded-md bg-warn/10 px-3 py-2 text-sm text-warn">
-          MetaMask switched to a different account than the one you signed in with. Sign out and sign in again to use it.
-        </div>
-      )}
-      {children}
-    </>
-  );
+  return children;
 }

@@ -11,8 +11,11 @@
     "contracts:test": "npm --prefix contracts test"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@huggingface/transformers": "^4.3.2",
     "better-sqlite3": "^13.2.0",
+    "lucide-react": "^1.91.0",
     "next": "^16.5.1",
     "papaparse": "^5.7.2",
     "react": "^19.3.1",

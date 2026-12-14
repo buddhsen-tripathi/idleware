@@ -24,7 +24,7 @@ requester browser ──HTTPS──▶ coordinator (Next.js + SQLite) ◀──H
 | `src/lib/server/providers.ts` | Qualification against CPU reference vectors, readiness, class pool |
 | `src/lib/client/embedder.worker.ts` | Transformers.js worker: WebGPU or WASM, float32, mean pooling, L2-normalized |
 | `src/lib/client/provider.ts` | Provider loop: qualify → lease → embed → submit, renew, pause/stop |
-| `src/app/requester`, `src/app/provider` | The two views |
+| `src/app/requester`, `src/app/jobs`, `src/app/provider` | New job, job history and browser sharing |
 | `src/app/calibrate` | CPU-vs-GPU check on 50 known passages + local search on ten (demo step 1) |
 | `src/app/eval` | Local baseline runs and the median table for the paper (demo step 4) |
 | `public/data/` | 60 sample course descriptions and the five evaluation queries |
@@ -80,11 +80,17 @@ laptop cannot use `http://<your-ip>:3000`. Put the persistent server behind a TL
 `cloudflared tunnel --url http://localhost:3000`). Set `PUBLIC_HOST` if the proxy rewrites the `Host` header, because
 login messages are bound to it. Set `CLASS_POOL` to the comma-separated provider wallets of your class.
 
+## Dashboard
+
+The app opens on **New job**. Prepare a CSV or paste text locally, then connect MetaMask to choose providers.
+**Review job** shows the deposit and payment terms before you fund. Reopen drafts and results from **My jobs**.
+Keep the job page open for spot checks. Withdraw escrow credit from the sidebar, available from the menu on mobile.
+
 ## Demo script
 
 1. **Calibrate** (`/calibrate`) on every target browser: 50 known passages on CPU and GPU, cosine min/p5/mean, local
    search over ten descriptions. The threshold is frozen at 0.99 in `src/lib/config.ts`.
-2. **Two laptops**: both open `/provider` and click *Start Sharing*. The requester loads 500 passages, picks both
+2. **Two laptops**: both open `/provider` and click *Start sharing*. The requester loads 500 passages, picks both
    wallets and funds. Close one provider tab mid-batch: after 60 s its rows return to the queue and the other laptop
    finishes them (job page: *Retries*). To show a late result being rejected, turn the provider's Wi-Fi off mid-batch
    for over a minute; when it reconnects its retry gets `410` ("late result rejected" in its batch log, *late results
@@ -92,7 +98,7 @@ login messages are bound to it. Set `CLASS_POOL` to the comma-separated provider
 3. **Contracts**: `npm run contracts:test` covers invalid settlement, repeated withdrawal and expiry. Deploy to Sepolia and
    keep the Etherscan links for funding, settlement and withdrawal (the job page and the credit panel link them).
 4. **Evaluation** (`/eval`): run the local baseline (5 warm runs per backend). For remote runs, label the job
-   (`remote-gpu`, `mixed`) and press *Run queries* → *Record run* on the finished job's Output panel, five times each.
+   (`remote-gpu`, `mixed`) and press *Run queries* → *Record run* on the finished job’s **Output → Verification and evaluation** section, five times each.
    The table reports median completion time, median cold start, retries and how many of the five queries find a
    relevant course in the top five.
 

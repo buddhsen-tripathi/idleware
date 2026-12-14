@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Credits } from "@/components/Credits";
-import { RequireSession } from "@/components/WalletButton";
+import { useSession } from "@/components/Session";
+import { Cpu, Gpu, Play, Pause, Square } from "lucide-react";
 import { Badge, Button, Card, Notice, Stat, ms } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { webgpuInfo } from "@/lib/client/embedder";
 import { ProviderRuntime, type BatchLog, type ProviderState } from "@/lib/client/provider";
-import { BATCH_SIZE, MODEL_ID, formatEth, type Backend } from "@/lib/config";
+import { BATCH_SIZE, UNIT_PRICE_WEI, formatEth, type Backend } from "@/lib/config";
 
 interface Me {
   inPool: boolean;
@@ -17,11 +17,8 @@ interface Me {
 }
 
 export default function ProviderPage() {
-  return (
-    <RequireSession>
-      <ProviderView />
-    </RequireSession>
-  );
+  const { wallet } = useSession();
+  return <ProviderView key={wallet} />;
 }
 
 const PHASE_TEXT: Record<ProviderState["phase"], string> = {
@@ -36,6 +33,7 @@ const PHASE_TEXT: Record<ProviderState["phase"], string> = {
 };
 
 function ProviderView() {
+  const { wallet, mismatch } = useSession();
   const [gpu, setGpu] = useState<{ available: boolean; adapter?: string; reason?: string } | null>(null);
   const [backend, setBackend] = useState<Backend>("gpu");
   const [state, setState] = useState<ProviderState | null>(null);
@@ -53,12 +51,19 @@ function ProviderView() {
     };
   }, []);
 
-  const loadMe = useCallback(() => api<Me>("/api/providers/me").then(setMe).catch(() => {}), []);
+  const loadMe = useCallback(
+    () =>
+      api<Me>("/api/providers/me")
+        .then(setMe)
+        .catch(() => {}),
+    [],
+  );
   useEffect(() => {
+    if (!wallet) return;
     loadMe();
     const t = setInterval(loadMe, 5000);
     return () => clearInterval(t);
-  }, [loadMe]);
+  }, [loadMe, wallet]);
 
   const start = async (b: Backend) => {
     await runtime.current?.stop();
@@ -71,77 +76,165 @@ function ProviderView() {
 
   const running = state && ["loading", "qualifying", "ready", "working", "paused"].includes(state.phase);
 
+  const phase = state?.phase ?? "idle";
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-5">
-        <h1 className="text-2xl font-semibold tracking-tight">Share this browser</h1>
-        {me && !me.inPool && <Notice tone="bad">This wallet is not in the class provider pool. Ask the coordinator to add it.</Notice>}
+    <div className="space-y-6">
+      <div>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1>Share this browser</h1>
+          <Badge tone={phase === "ready" ? "good" : phase === "working" ? "accent" : phase === "error" ? "bad" : "neutral"}>
+            {PHASE_TEXT[phase]}
+          </Badge>
+        </div>
+        <p className="mt-1.5 text-muted">Keep this tab open to process up to {BATCH_SIZE} passages at a time.</p>
+      </div>
+      {me && !me.inPool && <Notice tone="bad">This wallet isn’t in the class pool. Ask the coordinator to add it.</Notice>}
 
-        <Card title="Device">
-          <div className="space-y-3 text-sm">
-            <p className="text-black/70">
-              Runs {MODEL_ID} (float32) in a Web Worker in this tab. Jobs send batches of up to {BATCH_SIZE} public passages;
-              one batch at a time. Sharing uses your device only while this tab is open and active — no fixed share of your GPU
-              is reserved or promised.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <label className={`flex items-center gap-2 rounded-md border px-3 py-2 ${backend === "gpu" ? "border-accent bg-accent/5" : "border-black/15"} ${!gpu?.available ? "opacity-50" : ""}`}>
-                <input type="radio" disabled={!gpu?.available || !!running} checked={backend === "gpu"} onChange={() => setBackend("gpu")} />
-                GPU (WebGPU)
-                {gpu?.available ? <span className="text-xs text-black/50">{gpu.adapter}</span> : <span className="text-xs text-black/50">{gpu?.reason ?? "checking…"}</span>}
+      <section className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["cpu", "gpu"] as const).map((b) => {
+            const Icon = b === "cpu" ? Cpu : Gpu;
+            return (
+              <label
+                key={b}
+                className={`flex min-w-0 items-center gap-3 rounded-xl border p-4 has-enabled:cursor-pointer ${backend === b ? "border-accent/70 bg-accent/4" : "border-line"}`}
+              >
+                <Icon size={20} className={backend === b ? "text-accent" : "text-muted"} />
+                <span className="min-w-0 grow">
+                  <span className="block font-medium">{b === "cpu" ? "CPU" : "GPU"}</span>
+                  <span className="block text-xs wrap-anywhere text-muted">
+                    {b === "cpu"
+                      ? "WebAssembly"
+                      : gpu?.available
+                        ? `WebGPU · ${gpu.adapter}`
+                        : (gpu?.reason ?? "Checking WebGPU…")}
+                  </span>
+                </span>
+                <input
+                  name="backend"
+                  type="radio"
+                  disabled={!!running || (b === "gpu" && !gpu?.available)}
+                  checked={backend === b}
+                  onChange={() => setBackend(b)}
+                />
               </label>
-              <label className={`flex items-center gap-2 rounded-md border px-3 py-2 ${backend === "cpu" ? "border-accent bg-accent/5" : "border-black/15"}`}>
-                <input type="radio" disabled={!!running} checked={backend === "cpu"} onChange={() => setBackend("cpu")} />
-                CPU (WebAssembly)
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {!running && <Button onClick={() => start(backend)}>Start Sharing</Button>}
-              {state?.phase === "paused" ? (
-                <Button variant="secondary" onClick={() => runtime.current?.resume()}>Resume</Button>
-              ) : (
-                running && <Button variant="secondary" disabled={state?.phase === "loading" || state?.phase === "qualifying"} onClick={() => runtime.current?.pause()}>Pause</Button>
-              )}
-              {running && <Button variant="danger" onClick={() => runtime.current?.stop()}>Stop</Button>}
-            </div>
-            {state?.phase === "error" && (
-              <Notice tone="bad">
-                {state.error}
-                {state.offerCpu && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <span>WebGPU did not work on this device. Run on CPU instead? It is slower and uses more battery.</span>
-                    <Button variant="secondary" onClick={() => start("cpu")}>Use CPU mode</Button>
-                  </div>
-                )}
-              </Notice>
+            );
+          })}
+        </div>
+        <p className="max-w-2xl text-[13px] leading-relaxed text-muted">
+          {formatEth(UNIT_PRICE_WEI)} test ETH per accepted passage. The requester reports counts and must settle before
+          expiry. Otherwise they can reclaim the deposit and you earn nothing.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {!running && (
+            <Button
+              disabled={!wallet || mismatch || !me?.inPool || (backend === "gpu" && !gpu?.available)}
+              onClick={() => start(backend)}
+            >
+              <Play size={15} />
+              Start sharing
+            </Button>
+          )}
+          {!wallet && <span className="text-[13px] text-muted">Connect your wallet to start.</span>}
+          {running &&
+            (phase === "paused" ? (
+              <Button onClick={() => runtime.current?.resume()}>
+                <Play size={15} />
+                Resume
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                disabled={phase === "loading" || phase === "qualifying"}
+                onClick={() => runtime.current?.pause()}
+              >
+                <Pause size={15} />
+                Pause
+              </Button>
+            ))}
+          {running && (
+            <Button variant="secondary" className="text-bad" onClick={() => runtime.current?.stop()}>
+              <Square size={14} />
+              Stop
+            </Button>
+          )}
+          {state?.waiting && <span className="text-[13px] text-muted">{state.waiting}</span>}
+          {state?.download !== undefined && phase === "loading" && (
+            <span className="text-muted">{state.download.toFixed(0)}%</span>
+          )}
+        </div>
+        {state?.phase === "error" && (
+          <Notice tone="bad">
+            {state.error}
+            {state.offerCpu && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                CPU mode may use more battery.
+                <Button variant="secondary" onClick={() => start("cpu")}>
+                  Use CPU
+                </Button>
+              </div>
             )}
-          </div>
-        </Card>
-
-        {state && (
-          <Card title="Status" right={<Badge tone={state.phase === "working" ? "accent" : state.phase === "ready" ? "good" : state.phase === "error" ? "bad" : "neutral"}>{PHASE_TEXT[state.phase]}</Badge>}>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-              <Stat label="Backend" value={state.backend.toUpperCase()} />
-              <Stat label="Cold start" value={ms(state.coldStartMs)} hint={state.download !== undefined ? `download ${state.download.toFixed(0)}%` : "model load"} />
-              <Stat label="First inference" value={ms(state.firstInferenceMs)} hint="test batch, untimed for rate" />
-              <Stat label="Warm-up rate" value={state.warmRate ? `${state.warmRate.toFixed(1)}/s` : "–"} hint={state.liveRate ? `last batch ${state.liveRate.toFixed(1)}/s` : "texts per second"} />
-              <Stat label="Test batch match" value={state.minCosine ? state.minCosine.toFixed(5) : "–"} hint="min cosine vs reference" />
-              <Stat label="Texts submitted" value={state.processed} />
-              <Stat label="Batches" value={state.batches} />
-              <Stat label="Active batch" value={state.current ? `${state.current.rows} rows` : "–"} />
-            </div>
-            {state.waiting && <p className="mt-2 text-xs text-black/55">{state.waiting}</p>}
-          </Card>
+          </Notice>
         )}
+      </section>
 
-        {log.length > 0 && (
-          <Card title="Batches this session">
-            <table className="w-full text-xs">
-              <thead className="text-left text-black/55"><tr><th>Time</th><th>Batch</th><th>Rows</th><th>Compute</th><th>Outcome</th></tr></thead>
+      {state && (
+        <Card title="Session" right={<Badge>{state.backend.toUpperCase()}</Badge>}>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat
+              label="Warm-up rate"
+              value={state.warmRate ? `${state.warmRate.toFixed(1)}/s` : "–"}
+              hint={state.liveRate ? `Last batch ${state.liveRate.toFixed(1)}/s` : "Texts per second"}
+            />
+            <Stat label="Submitted" value={state.processed} />
+            <Stat label="Batches" value={state.batches} />
+            <Stat label="Active batch" value={state.current ? `${state.current.rows} rows` : "–"} />
+          </div>
+          <details className="mt-4 border-t border-line pt-3">
+            <summary className="text-[13px] text-muted">Device test</summary>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <Stat label="Cold start" value={ms(state.coldStartMs)} />
+              <Stat label="First inference" value={ms(state.firstInferenceMs)} />
+              <Stat label="Min cosine" value={state.minCosine?.toFixed(5) ?? "–"} />
+            </div>
+          </details>
+        </Card>
+      )}
+
+      {!!me?.jobs.length && (
+        <section className="border-t border-line pt-5">
+          <h2>Accepted work</h2>
+          <ul className="mt-2 divide-y divide-line text-[13px]">
+            {me.jobs.map((j) => (
+              <li key={j.jobId} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="mono">{j.jobId.slice(0, 8)}</span>
+                <Badge tone={j.status === "settled" ? "good" : "neutral"}>{j.status}</Badge>
+                <span className="ml-auto text-muted">
+                  {j.accepted} passages · {formatEth(BigInt(j.accepted) * BigInt(j.unit))} test ETH
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!log.length && (
+        <section>
+          <h2>Batch log</h2>
+          <div className="mt-2 max-h-80 overflow-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Batch</th>
+                  <th>Rows</th>
+                  <th>Compute</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
               <tbody>
                 {log.map((l) => (
-                  <tr key={`${l.leaseId}-${l.at}`} className="border-t border-black/5">
-                    <td className="py-1">{new Date(l.at).toLocaleTimeString()}</td>
+                  <tr key={`${l.leaseId}-${l.at}`} className="border-t border-line">
+                    <td>{new Date(l.at).toLocaleTimeString()}</td>
                     <td className="mono">{l.leaseId.slice(0, 8)}</td>
                     <td>{l.rows}</td>
                     <td>{ms(l.ms)}</td>
@@ -150,33 +243,9 @@ function ProviderView() {
                 ))}
               </tbody>
             </table>
-          </Card>
-        )}
-      </div>
-
-      <div className="space-y-5">
-        <Card title="Accepted work">
-          {!me || me.jobs.length === 0 ? (
-            <p className="text-sm text-black/50">Nothing accepted yet.</p>
-          ) : (
-            <ul className="space-y-1 text-sm">
-              {me.jobs.map((j) => (
-                <li key={j.jobId} className="flex items-center justify-between">
-                  <span className="mono">{j.jobId.slice(0, 8)}</span>
-                  <span>
-                    {j.accepted} texts · {formatEth(BigInt(j.accepted) * BigInt(j.unit))} <Badge tone={j.status === "settled" ? "good" : "neutral"}>{j.status}</Badge>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-3 text-xs text-black/55">
-            Accepted texts are paid only when the requester settles before the deadline. The contract enforces the arithmetic
-            but trusts the requester&apos;s counts; a requester who never settles can let the job expire and recover the deposit.
-          </p>
-        </Card>
-        <Credits />
-      </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,16 +1,114 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --color-ink: #16181d;
-  --color-paper: #f6f5f1;
-  --color-accent: #2f5bd3;
-  --color-good: #1f7a4d;
-  --color-warn: #a15c07;
+  --font-sans: "Geist Variable", sans-serif;
+  --font-mono: "Geist Mono Variable", monospace;
+  --color-ink: #19191d;
+  --color-muted: #686871;
+  --color-line: #e5e5e9;
+  --color-surface: #f6f6f8;
+  --color-accent: #5146da;
+  --color-good: #10774e;
+  --color-warn: #92530b;
   --color-bad: #b42318;
 }
 
-html { background: var(--color-paper); color: var(--color-ink); }
-body { font-family: var(--font-sans); }
-.mono { font-family: var(--font-mono); }
+@layer base {
+  body {
+    color: var(--color-ink);
+    font-size: 14px;
+  }
+  h1 {
+    font-size: 26px;
+    line-height: 1.25;
+    letter-spacing: -0.04em;
+    font-weight: 600;
+  }
+  h2 {
+    font-size: 15px;
+    font-weight: 550;
+    letter-spacing: -0.015em;
+  }
+  button:enabled,
+  summary,
+  select,
+  input[type="checkbox"],
+  input[type="radio"] {
+    cursor: pointer;
+  }
+  input,
+  textarea,
+  select {
+    min-width: 0;
+    accent-color: var(--color-accent);
+  }
+  input:is([type="checkbox"], [type="radio"]) {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+  svg.lucide {
+    flex-shrink: 0;
+    stroke-width: 1.75;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    text-align: left;
+    padding: 10px 12px 10px 0;
+  }
+  th {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+  dialog {
+    margin: auto;
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: rgb(18 18 27 / 28%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  }
+}
+
+@layer components {
+  .mono {
+    font-family: var(--font-mono);
+  }
+  .field {
+    @apply h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm shadow-xs focus:border-accent focus-visible:outline-accent/20 focus-visible:outline-offset-0;
+  }
+  .segments {
+    @apply inline-flex items-center gap-0.5 rounded-lg bg-surface p-0.5;
+  }
+  .segments button {
+    @apply inline-flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium text-muted transition-colors enabled:hover:text-ink;
+  }
+  .segments button[aria-pressed="true"] {
+    @apply bg-white text-ink shadow-sm ring-1 ring-black/5;
+  }
+  .icon-button {
+    @apply inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-black/5 hover:text-ink;
+  }
+  .dropzone {
+    background-image: radial-gradient(circle, #5b50e21a 0.8px, transparent 1px);
+    background-size: 14px 14px;
+    background-position: center;
+  }
+}
