@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+.cache
+var
+*.db
+*.db-*
+.env*.local
+.env
+next-env.d.ts
+*.tsbuildinfo
+.context/tmp
