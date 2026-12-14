@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Address } from "viem";
-import { errorMessage, escrow } from "@/lib/client/wallet";
+import { errorMessage } from "@/lib/client/wallet";
 import { explorerTx, formatEth } from "@/lib/config";
 import { useSession } from "./Session";
 import { Button, Notice } from "./ui";
@@ -9,30 +9,31 @@ import { RefreshCw } from "lucide-react";
 
 /** On-chain escrow credit for the signed-in wallet, with a withdraw button. */
 export function Credits() {
-  const { wallet } = useSession();
+  const { wallet, escrow } = useSession();
   const [credit, setCredit] = useState<bigint | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!wallet) return;
+    if (!wallet || !escrow) return;
     try {
       setCredit(await escrow.credits(wallet as Address));
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [wallet]);
+  }, [wallet, escrow]);
 
   useEffect(() => {
+    if (!escrow) return;
     load();
     const t = setInterval(load, 15_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, escrow]);
 
   const withdraw = async () => {
-    if (!wallet) return;
+    if (!wallet || !escrow) return;
     setBusy(true);
     setError(null);
     try {
@@ -46,6 +47,7 @@ export function Credits() {
     }
   };
 
+  if (!escrow) return null;
   const url = lastTx ? explorerTx(lastTx) : null;
   return (
     <section className="px-5 pb-5">

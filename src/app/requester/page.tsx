@@ -8,7 +8,7 @@ import { useSession } from "@/components/Session";
 import { Badge, Button, Notice, ms, short } from "@/components/ui";
 import { ApiError, api } from "@/lib/client/api";
 import { confirmFunding } from "@/lib/client/jobs";
-import { errorMessage, escrow } from "@/lib/client/wallet";
+import { errorMessage } from "@/lib/client/wallet";
 import { COMPUTE_MODES, DEADLINE_MINUTES, UNIT_PRICE_WEI, formatEth, type ComputeMode } from "@/lib/config";
 import type { FlaggedRow } from "@/lib/input";
 
@@ -20,6 +20,7 @@ interface ProviderInfo {
 }
 
 interface Draft {
+  escrow: Address;
   id: string;
   chainJobId: Hex;
   manifestHash: Hex;
@@ -34,7 +35,7 @@ const modes = { auto: { label: "Auto", Icon: Layers }, cpu: { label: "CPU", Icon
 
 export default function RequesterPage() {
   const router = useRouter();
-  const { wallet, mismatch } = useSession();
+  const { wallet, mismatch, escrow, canSetup } = useSession();
   const review = useRef<HTMLDialogElement>(null);
   const [reviewing, setReviewing] = useState(false);
   const [ack, setAck] = useState(false);
@@ -96,6 +97,7 @@ export default function RequesterPage() {
   const overLimit = limitWei !== null && quoteWei > limitWei;
   const ready =
     wallet &&
+    escrow &&
     !mismatch &&
     valid &&
     !providerError &&
@@ -106,7 +108,7 @@ export default function RequesterPage() {
   const toggleProvider = (w: string) => setSelected((s) => (s.includes(w) ? s.filter((x) => x !== w) : [...s, w]));
 
   const submit = async () => {
-    if (!wallet || !ready || !ack || !riskAck || limitWei === null) return;
+    if (!wallet || !escrow || !ready || !ack || !riskAck || limitWei === null) return;
     setBusy(true);
     setError(null);
     let draft: Draft | null = null;
@@ -122,6 +124,8 @@ export default function RequesterPage() {
           label: label || undefined,
         },
       });
+      if (draft.escrow.toLowerCase() !== escrow.address.toLowerCase())
+        throw new Error("Escrow changed. Reload before funding.");
       setStatus(`Confirm ${formatEth(BigInt(draft.quoteWei))} test ETH in MetaMask…`);
       const txHash = await escrow.fundJob(wallet as Address, {
         jobId: draft.chainJobId,
@@ -275,19 +279,34 @@ export default function RequesterPage() {
           </div>
           <p className="mt-1 text-xs text-muted">{formatEth(UNIT_PRICE_WEI)} test ETH per accepted passage · Gas extra</p>
         </div>
-        <Button
-          className="w-full sm:w-auto"
-          disabled={!ready || busy}
-          onClick={() => {
-            setError(null);
-            setAck(false);
-            setRiskAck(false);
-            setReviewing(true);
-            review.current?.showModal();
-          }}
-        >
-          Review job <ArrowRight size={15} />
-        </Button>
+        {wallet && !escrow ? (
+          canSetup ? (
+            <a
+              className="rounded-lg bg-ink px-3.5 py-2 text-[13px] font-medium text-white hover:bg-zinc-700"
+              href="/setup"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Set up escrow ↗
+            </a>
+          ) : (
+            <span className="text-[13px] text-muted">Funding is unavailable until escrow is set up.</span>
+          )
+        ) : (
+          <Button
+            className="w-full sm:w-auto"
+            disabled={!ready || busy}
+            onClick={() => {
+              setError(null);
+              setAck(false);
+              setRiskAck(false);
+              setReviewing(true);
+              review.current?.showModal();
+            }}
+          >
+            Review job <ArrowRight size={15} />
+          </Button>
+        )}
       </div>
       {error && !reviewing && <Notice tone="bad">{error}</Notice>}
 

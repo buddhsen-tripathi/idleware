@@ -107,6 +107,11 @@ CREATE TABLE IF NOT EXISTS row_credits (
   credited_at INTEGER NOT NULL,
   PRIMARY KEY (job_id, row_id)
 );
+CREATE TABLE IF NOT EXISTS escrow_deployments (
+  chain_id INTEGER PRIMARY KEY,
+  address TEXT NOT NULL,
+  tx_hash TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chain_events (
   tx_hash TEXT NOT NULL,
   log_index INTEGER NOT NULL,

@@ -12,6 +12,7 @@ import { appChain } from "../chains";
 import { escrowAddress, publicChainId } from "../config";
 import { escrowAbi } from "../escrowAbi";
 import { HttpError } from "./http";
+import { db } from "./db";
 
 const g = globalThis as unknown as { __iwClient?: PublicClient };
 
@@ -23,9 +24,18 @@ export function publicClient(): PublicClient {
   return g.__iwClient;
 }
 
-export function requireEscrow(): `0x${string}` {
-  const a = escrowAddress();
-  if (!a) throw new HttpError(503, "no_escrow", "NEXT_PUBLIC_ESCROW_ADDRESS is not configured");
+export function configuredEscrow(): Hex | null {
+  const pinned = escrowAddress();
+  if (pinned) return pinned;
+  const row = db().prepare("SELECT address FROM escrow_deployments WHERE chain_id = ?").get(publicChainId()) as
+    | { address: Hex }
+    | undefined;
+  return row?.address ?? null;
+}
+
+export function requireEscrow(): Hex {
+  const a = configuredEscrow();
+  if (!a) throw new HttpError(503, "no_escrow", "Set up escrow before funding a job.");
   return a;
 }
 

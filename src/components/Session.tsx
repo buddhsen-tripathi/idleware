@@ -1,9 +1,13 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { Address } from "viem";
 import { api } from "@/lib/client/api";
-import { errorMessage, hasMetaMask, signIn as walletSignIn } from "@/lib/client/wallet";
+import { errorMessage, escrowAt, hasMetaMask, signIn as walletSignIn } from "@/lib/client/wallet";
 
 interface SessionState {
+  escrow: ReturnType<typeof escrowAt> | null;
+  canSetup: boolean;
+  refreshEscrow: () => Promise<void>;
   wallet: string | null;
   loading: boolean;
   error: string | null;
@@ -20,10 +24,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
 
+  const [address, setAddress] = useState<Address | null>(null);
+  const [canSetup, setCanSetup] = useState(false);
+  const escrow = useMemo(() => (address ? escrowAt(address) : null), [address]);
+
+  const refreshEscrow = useCallback(async (initial = false) => {
+    const r = await api<{ wallet: string | null; escrow: Address | null; canSetup: boolean }>("/api/auth/me");
+    if (initial) setWallet(r.wallet);
+    setAddress(r.escrow);
+    setCanSetup(r.canSetup);
+  }, []);
+
   useEffect(() => {
-    api<{ wallet: string | null }>("/api/auth/me")
-      .then((r) => setWallet(r.wallet))
+    refreshEscrow(true)
+      .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
+  }, [refreshEscrow]);
+
+  // Pick up setup completed in a separate tab without losing a draft.
+  useEffect(() => {
+    if (loading || address) return;
+    const refresh = () => {
+      refreshEscrow().catch(() => {});
+    };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [address, loading, refreshEscrow]);
+
+  useEffect(() => {
     if (!hasMetaMask()) return;
     const eth = window.ethereum!;
     eth.request({ method: "eth_accounts" }).then((a) => setActive(((a as string[])[0] ?? null)?.toLowerCase() ?? null));
@@ -49,7 +77,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const mismatch = !!wallet && !!active && wallet !== active;
-  return <Ctx.Provider value={{ wallet, loading, error, mismatch, signIn, signOut }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ wallet, escrow, canSetup, refreshEscrow, loading, error, mismatch, signIn, signOut }}>
+      {children}
+    </Ctx.Provider>
+  );
 }
 
 export function useSession(): SessionState {

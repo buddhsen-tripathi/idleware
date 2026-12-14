@@ -36,6 +36,7 @@ All endpoints live under `/api` and use the wallet session cookie.
 | Request | Behaviour |
 | --- | --- |
 | `POST /api/auth/nonce`, `POST /api/auth/verify` | Login challenge and EIP-4361 verification |
+| `POST /api/escrow/setup` | Optional local MetaMask setup. Requires a signed-in session and explicit server opt-in. |
 | `POST /api/jobs` | Validate rows (server tokenizer, ≤ 256 tokens incl. special tokens) and settings; return draft ID, manifest hash, exact quote. Rejects a quote above `spendingLimitWei`. |
 | `POST /api/jobs/{id}/fund` | Verify the confirmed `JobFunded` event: chain, contract, owner, providers, rows, price, manifest, deposit, duration. A funding event can be used once. |
 | `POST /api/lease` | Up to 16 pending rows + random token for an eligible, qualified device. One active batch per provider; idle → `retryAfterMs: 2000`. |
@@ -66,6 +67,25 @@ Import a Hardhat test account into MetaMask to try it. On first use the server d
 from Hugging Face into `.cache/hf` (pinned revision `751bff37…`).
 
 ## Deploy to Sepolia
+
+### Local MetaMask setup
+
+Leave `NEXT_PUBLIC_ESCROW_ADDRESS` empty. With both npm dependency sets installed, run
+
+```bash
+npm --prefix contracts run compile
+npm run build
+IDLEWARE_ESCROW_SETUP=1 npm start -- --hostname 127.0.0.1
+```
+
+Open [Set up escrow](http://localhost:3000/setup) and connect MetaMask. Approve the deployment using Sepolia test ETH
+for gas, or verify an existing deployment transaction from that wallet. The server checks the sender, creation code
+and deployed bytecode before saving the address in SQLite. If confirmation takes too long, retry verification with
+the same transaction hash. Keep the database when restarting. Setup locks after the first successful deployment.
+
+Enable setup only on a loopback-bound server. Restart without the setup flag before sharing the app.
+
+### Hardhat deployment using a dedicated test account
 
 ```bash
 cd contracts

@@ -18,7 +18,7 @@ import {
   type QueryResult,
   type SearchHit,
 } from "@/lib/client/search";
-import { errorMessage, escrow } from "@/lib/client/wallet";
+import { errorMessage } from "@/lib/client/wallet";
 import { BATCH_SIZE, COSINE_THRESHOLD, JOB_POLL_MS, explorerTx, formatEth } from "@/lib/config";
 import { cosine } from "@/lib/vectors";
 
@@ -118,7 +118,7 @@ function useNow(intervalMs = 1000) {
 }
 
 function JobDashboard({ id }: { id: string }) {
-  const { wallet } = useSession();
+  const { wallet, escrow } = useSession();
   const [job, setJob] = useState<JobView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [checks, setChecks] = useState<CheckLog[]>([]);
@@ -188,6 +188,7 @@ function JobDashboard({ id }: { id: string }) {
     })();
   }, [live, pendingReviews, id, refresh]);
 
+  if (!escrow) return <Notice tone="warn">Escrow is unavailable. Restore the original contract configuration to access this job.</Notice>;
   if (loadError && !job) return <Notice tone="bad">{loadError}</Notice>;
   if (!job) return <p className="text-sm text-black/50">Loading…</p>;
 

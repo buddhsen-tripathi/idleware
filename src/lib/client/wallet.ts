@@ -10,7 +10,7 @@ import {
 } from "viem";
 import { createSiweMessage } from "viem/siwe";
 import { appChain } from "../chains";
-import { escrowAddress, LOCAL_CHAIN_ID, publicChainId } from "../config";
+import { LOCAL_CHAIN_ID, publicChainId } from "../config";
 import { escrowAbi } from "../escrowAbi";
 import { api } from "./api";
 
@@ -91,13 +91,8 @@ export async function signIn(): Promise<string> {
   return res.wallet.toLowerCase();
 }
 
-function requireEscrow(): Address {
-  const a = escrowAddress();
-  if (!a) throw new Error("Escrow contract address is not configured (NEXT_PUBLIC_ESCROW_ADDRESS)");
-  return a;
-}
-
 async function send(
+  escrow: Address,
   account: Address,
   functionName: "fundJob" | "settle" | "refundExpired" | "withdraw",
   args: readonly unknown[],
@@ -106,7 +101,6 @@ async function send(
   await ensureChain();
   const client = walletClient();
   const pc = chainClient();
-  const escrow = requireEscrow();
   // Simulate first so a revert shows a readable reason before MetaMask opens.
   const { request } = await pc.simulateContract({
     address: escrow,
@@ -122,15 +116,35 @@ async function send(
   return hash;
 }
 
-export const escrow = {
-  fundJob: (account: Address, a: { jobId: Hex; providers: Address[]; rowCount: number; unitPrice: bigint; manifestHash: Hex; durationSeconds: number }) =>
-    send(account, "fundJob", [a.jobId, a.providers, a.rowCount, a.unitPrice, a.manifestHash, BigInt(a.durationSeconds)], BigInt(a.rowCount) * a.unitPrice),
-  settle: (account: Address, jobId: Hex, counts: number[], receiptHash: Hex) => send(account, "settle", [jobId, counts, receiptHash]),
-  refundExpired: (account: Address, jobId: Hex) => send(account, "refundExpired", [jobId]),
-  withdraw: (account: Address) => send(account, "withdraw", []),
-  credits: async (account: Address) =>
-    chainClient().readContract({ address: requireEscrow(), abi: escrowAbi, functionName: "credits", args: [account] }),
-};
+export function escrowAt(address: Address) {
+  return {
+    address,
+    fundJob: (
+      account: Address,
+      a: {
+        jobId: Hex;
+        providers: Address[];
+        rowCount: number;
+        unitPrice: bigint;
+        manifestHash: Hex;
+        durationSeconds: number;
+      },
+    ) =>
+      send(
+        address,
+        account,
+        "fundJob",
+        [a.jobId, a.providers, a.rowCount, a.unitPrice, a.manifestHash, BigInt(a.durationSeconds)],
+        BigInt(a.rowCount) * a.unitPrice,
+      ),
+    settle: (account: Address, jobId: Hex, counts: number[], receiptHash: Hex) =>
+      send(address, account, "settle", [jobId, counts, receiptHash]),
+    refundExpired: (account: Address, jobId: Hex) => send(address, account, "refundExpired", [jobId]),
+    withdraw: (account: Address) => send(address, account, "withdraw", []),
+    credits: async (account: Address) =>
+      chainClient().readContract({ address, abi: escrowAbi, functionName: "credits", args: [account] }),
+  };
+}
 
 export function errorMessage(err: unknown): string {
   if (err && typeof err === "object") {
