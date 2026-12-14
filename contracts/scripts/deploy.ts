@@ -15,7 +15,7 @@ async function main() {
   if (chainId === 11155111) console.log(`https://sepolia.etherscan.io/address/${escrow.address}`);
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch(() => {
+  console.error("Deployment failed. Check the selected network, RPC configuration and deployer balance.");
   process.exitCode = 1;
 });
