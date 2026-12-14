@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --color-ink: #16181d;
+  --color-paper: #f6f5f1;
+  --color-accent: #2f5bd3;
+  --color-good: #1f7a4d;
+  --color-warn: #a15c07;
+  --color-bad: #b42318;
+}
+
+html { background: var(--color-paper); color: var(--color-ink); }
+body { font-family: var(--font-sans); }
+.mono { font-family: var(--font-mono); }
