@@ -1,12 +1,33 @@
-node_modules
-.next
-out
-.cache
-var
+# Local configuration and credentials
+.env*
+!/.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+
+# Local data, model caches and workspace artifacts
+.context/
+var/
+.cache/
 *.db
 *.db-*
-.env*.local
-.env
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+.DS_Store
+embeddings-*.json
+calibration-report.json
+evaluation.json
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+coverage/
 next-env.d.ts
 *.tsbuildinfo
-.context/tmp

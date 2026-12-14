@@ -2,7 +2,8 @@ import type { Hex } from "viem";
 import { requireWallet } from "@/lib/server/auth";
 import { STATUS, readJobStatus } from "@/lib/server/chain";
 import { handler, json } from "@/lib/server/http";
-import { getJob, isExpired, jobView, markClosedFromChain, requireOwnedJob } from "@/lib/server/jobs";
+import { getJob, isExpired, markClosedFromChain, requireOwnedJob } from "@/lib/server/jobs";
+import { jobView } from "@/lib/server/job-queries";
 import { sweepExpiredLeases } from "@/lib/server/scheduler";
 
 const lastChainCheck = new Map<string, number>();

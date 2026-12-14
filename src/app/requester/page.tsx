@@ -1,23 +1,17 @@
 "use client";
-import { ArrowRight, Check, Cpu, Gpu, Layers, X } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { parseEther, type Address, type Hex } from "viem";
 import { Passages } from "@/components/Passages";
 import { useSession } from "@/components/Session";
-import { Badge, Button, Notice, ms, short } from "@/components/ui";
+import { Button, Notice, short } from "@/components/ui";
 import { ApiError, api } from "@/lib/client/api";
 import { confirmFunding } from "@/lib/client/jobs";
 import { errorMessage } from "@/lib/client/wallet";
-import { COMPUTE_MODES, DEADLINE_MINUTES, UNIT_PRICE_WEI, formatEth, type ComputeMode } from "@/lib/config";
+import { DEADLINE_MINUTES, UNIT_PRICE_WEI, formatEth } from "@/lib/config";
 import type { FlaggedRow } from "@/lib/input";
-
-interface ProviderInfo {
-  wallet: string;
-  backend: "cpu" | "gpu";
-  warmRate: number;
-  coldStartMs: number;
-}
+import { ProviderPicker, useProviderSelection } from "./ProviderPicker";
 
 interface Draft {
   escrow: Address;
@@ -31,8 +25,6 @@ interface Draft {
   durationSeconds: number;
 }
 
-const modes = { auto: { label: "Auto", Icon: Layers }, cpu: { label: "CPU", Icon: Cpu }, gpu: { label: "GPU", Icon: Gpu } };
-
 export default function RequesterPage() {
   const router = useRouter();
   const { wallet, mismatch, escrow, canSetup } = useSession();
@@ -41,11 +33,8 @@ export default function RequesterPage() {
   const [ack, setAck] = useState(false);
   const [rows, setRows] = useState<FlaggedRow[]>([]);
   const [valid, setValid] = useState(false);
-  const [providerError, setProviderError] = useState("");
-  const [compute, setCompute] = useState<ComputeMode>("auto");
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [counts, setCounts] = useState<Record<ComputeMode, number>>({ auto: 0, cpu: 0, gpu: 0 });
-  const [selected, setSelected] = useState<string[]>([]);
+  const selection = useProviderSelection(reviewing);
+  const { compute, selected } = selection;
   const [limitEth, setLimitEth] = useState("0.001");
   const [deadline, setDeadline] = useState<number>(20);
   const [label, setLabel] = useState("");
@@ -53,39 +42,6 @@ export default function RequesterPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  // Ready providers, refreshed every 5 s.
-  useEffect(() => {
-    setSelected([]);
-    setProviders([]);
-    setProviderError("");
-    if (!wallet) return;
-    let stop = false;
-    const load = async () => {
-      try {
-        const r = await api<{ providers: ProviderInfo[]; counts: Record<ComputeMode, number> }>(
-          `/api/providers?compute=${compute}`,
-        );
-        if (stop) return;
-        setProviderError("");
-        setProviders(r.providers);
-        setCounts(r.counts);
-      } catch (err) {
-        if (!stop) setProviderError(errorMessage(err));
-      }
-    };
-    load();
-    const t = setInterval(load, 5000);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
-  }, [compute, wallet]);
-
-  // Drop selections that are no longer eligible for the chosen compute mode.
-  useEffect(() => {
-    if (!reviewing) setSelected((s) => s.filter((w) => providers.some((p) => p.wallet === w)));
-  }, [providers, reviewing]);
 
   const quoteWei = BigInt(rows.length) * UNIT_PRICE_WEI;
   let limitWei: bigint | null = null;
@@ -100,12 +56,9 @@ export default function RequesterPage() {
     escrow &&
     !mismatch &&
     valid &&
-    !providerError &&
-    selected.length > 0 &&
-    selected.every((w) => providers.some((p) => p.wallet === w)) &&
+    selection.available &&
     limitWei !== null &&
     !overLimit;
-  const toggleProvider = (w: string) => setSelected((s) => (s.includes(w) ? s.filter((x) => x !== w) : [...s, w]));
 
   const submit = async () => {
     if (!wallet || !escrow || !ready || !ack || !riskAck || limitWei === null) return;
@@ -169,67 +122,7 @@ export default function RequesterPage() {
         }}
       />
 
-      <section className="space-y-3 border-t border-line pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2>Providers</h2>
-            <p className="mt-1 text-[13px] text-muted">
-              {!wallet
-                ? "Connect your wallet to see available providers."
-                : providers.length
-                  ? "Select one or two wallets."
-                  : "No providers ready for this mode."}
-            </p>
-          </div>
-          <div className="segments" role="group" aria-label="Compute">
-            {COMPUTE_MODES.map((c) => {
-              const { label, Icon } = modes[c];
-              return (
-                <button
-                  key={c}
-                  aria-pressed={compute === c}
-                  onClick={() => setCompute(c)}
-                  title={c === "auto" ? "CPU and GPU" : `${label} only`}
-                >
-                  <Icon size={15} />
-                  {label}
-                  {wallet && !providerError && (
-                    <span className="text-xs tabular-nums text-muted" aria-label={`${counts[c]} ready`}>
-                      {counts[c]}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        {providerError && <Notice tone="bad">{providerError}</Notice>}
-        {wallet && providers.length > 0 && (
-          <div className="divide-y divide-line overflow-hidden rounded-xl border border-line">
-            {providers.map((p) => (
-              <label
-                key={p.wallet}
-                className="flex cursor-pointer flex-wrap items-center gap-2.5 px-3 py-3 hover:bg-surface has-checked:bg-accent/4"
-              >
-                <input
-                  type="checkbox"
-                  className="size-4"
-                  checked={selected.includes(p.wallet)}
-                  disabled={selected.length >= 2 && !selected.includes(p.wallet)}
-                  onChange={() => toggleProvider(p.wallet)}
-                />
-                <span className="mono text-[13px]" title={p.wallet}>
-                  {short(p.wallet)}
-                </span>
-                <Badge>{p.backend.toUpperCase()}</Badge>
-                <span className="ml-auto text-[13px] tabular-nums" title={`Cold start ${ms(p.coldStartMs)}`}>
-                  {p.warmRate.toFixed(1)} <span className="text-muted">texts/s</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
-      </section>
+      <ProviderPicker selection={selection} />
 
       <section className="border-t border-line pt-5">
         <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr]">

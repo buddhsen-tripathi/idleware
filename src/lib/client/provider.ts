@@ -77,7 +77,6 @@ export class ProviderRuntime {
           coldStartMs,
           warmRate,
           vectors: warm.vectors,
-          adapter: navigator.userAgent,
         },
       });
       if (this.stopped) {

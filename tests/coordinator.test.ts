@@ -2,19 +2,20 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import { createSiweMessage } from "viem/siwe";
 import { BATCH_SIZE, LEASE_TTL_MS, RETENTION_MS, UNIT_PRICE_WEI } from "@/lib/config";
-import { openDatabase, setDatabaseForTests } from "@/lib/server/db";
+import { db, openDatabase, setDatabaseForTests } from "@/lib/server/db";
 import { HttpError } from "@/lib/server/http";
-import { issueNonce, verifyLogin } from "@/lib/server/auth";
+import { createSession, issueNonce, verifyLogin } from "@/lib/server/auth";
 import {
   applyFunding,
   createDraft,
   getJob,
-  jobOutput,
-  jobView,
   prepareSettlement,
-  purgeExpiredData,
+  markClosedFromChain,
   type JobRow,
 } from "@/lib/server/jobs";
+import { saveRun } from "@/lib/server/evaluation";
+import { jobOutput, jobView, listJobs } from "@/lib/server/job-queries";
+import { purgeExpiredData } from "@/lib/server/retention";
 import { qualify } from "@/lib/server/providers";
 import { leaseBatch, pendingReviews, recordReview, renewLease, submitResult } from "@/lib/server/scheduler";
 import { QUALIFICATION_PASSAGES } from "@/lib/qualification";
@@ -92,7 +93,7 @@ beforeEach(() => {
 describe("provider qualification", () => {
   it("marks a device ready only when the test batch matches the reference", () => {
     const res = qualifyProvider(P1, "gpu");
-    expect(res.provider.ready).toBe(true);
+    expect(res.provider).toEqual({ wallet: P1, backend: "gpu", ready: true, coldStartMs: 1500, warmRate: 40 });
     const wrong = REFERENCE.map((_, i) => unit(i + 50));
     expectHttp(
       () => qualify(P2, { deviceId: "d", backend: "cpu", coldStartMs: 1, warmRate: 1, vectors: wrong }, REFERENCE, T0),
@@ -112,6 +113,15 @@ describe("drafts and funding", () => {
   beforeEach(() => {
     qualifyProvider(P1, "gpu");
     qualifyProvider(P2, "cpu");
+  });
+
+  it("limits job history and evaluation references to the requester", () => {
+    const { id } = draft(4, [P1]);
+    const run = { kind: "job", label: "remote", jobId: id, completionMs: 10 };
+    expect(listJobs(P1)).toEqual([]);
+    expectHttp(() => saveRun(P1, run), 404);
+    expect(saveRun(REQ, run)).toBeTruthy();
+    expect(listJobs(REQ)).toMatchObject([{ id, counts: { pending: 4, accepted: 0 } }]);
   });
 
   it("quotes the fixed unit price and rejects a quote over the spending limit", () => {
@@ -254,6 +264,8 @@ describe("leasing, recovery and review", () => {
     expectHttp(() => recordReview(P1, { leaseId: l.leaseId, sampledRowId: "r3", cosine: 1 }, T0 + 3000), 404);
     const v = jobView(getJob(d.id)!, T0 + 3000);
     expect(v.counts.accepted).toBe(16);
+    expect(listJobs(REQ)[0].counts).toEqual(v.counts);
+    expect(db().prepare("SELECT vectors FROM leases WHERE id=?").get(l.leaseId)).toEqual({ vectors: null });
     expect(v.providers.find((p) => p.wallet === P1.toLowerCase())?.accepted).toBe(16);
   });
 
@@ -268,6 +280,7 @@ describe("leasing, recovery and review", () => {
     expect(retry.rows).toHaveLength(16);
     submitResult(P2, { leaseId: retry.leaseId, token: retry.token, results: vectorsFor(retry) }, T0 + 5000);
     recordReview(REQ, { leaseId: retry.leaseId, sampledRowId: "r0", cosine: 0.1 }, T0 + 6000);
+    expect(db().prepare("SELECT vectors FROM leases WHERE id=?").get(l.leaseId)).toEqual({ vectors: null });
     const v = jobView(getJob(d.id)!, T0 + 6000);
     expect(v.counts.failed).toBe(16);
     expect(v.quarantined).toBe(2);
@@ -304,6 +317,25 @@ describe("leasing, recovery and review", () => {
     expect(prepareSettlement(getJob(d.id)!, T0 + 4000).receiptHash).toBe(receipt.receiptHash);
   });
 
+  it("keeps the original purge time when a refund is confirmed late", () => {
+    const job = fund(draft(4, [P1]).id);
+    const deadline = job.deadline_at!;
+    markClosedFromChain(job, "refunded", deadline + 60_000);
+    expect(jobView(getJob(job.id)!).purgeAt).toBe(deadline + RETENTION_MS);
+    expect(purgeExpiredData(deadline + RETENTION_MS).purged).toBe(1);
+  });
+
+  it("discards unreviewed batches when the job data expires", () => {
+    const d = draft(4, [P1]);
+    const job = fund(d.id);
+    const lease = leaseBatch(P1, `dev-${P1}`, T0 + 1000).lease!;
+    submitResult(P1, { leaseId: lease.leaseId, token: lease.token, results: vectorsFor(lease) }, T0 + 2000);
+    expect(pendingReviews(REQ, d.id)).toHaveLength(1);
+    purgeExpiredData(job.deadline_at! + RETENTION_MS);
+    expect(pendingReviews(REQ, d.id)).toEqual([]);
+    expect(db().prepare("SELECT vectors FROM leases WHERE id=?").get(lease.leaseId)).toEqual({ vectors: null });
+  });
+
   it("stops work at the deadline and purges server copies 24 hours after closure", () => {
     const d = draft(4, [P1]);
     fund(d.id);
@@ -333,6 +365,14 @@ describe("wallet login", () => {
     });
     return { message, signature: await account.signMessage({ message }) };
   }
+
+  it("clears expired login data without waiting for another login", () => {
+    const session = createSession(REQ, T0);
+    issueNonce(T0);
+    purgeExpiredData(session.expiresAt + 1);
+    expect(db().prepare("SELECT id FROM sessions").all()).toEqual([]);
+    expect(db().prepare("SELECT nonce FROM nonces").all()).toEqual([]);
+  });
 
   it("accepts a fresh challenge once", async () => {
     const s = await signed();

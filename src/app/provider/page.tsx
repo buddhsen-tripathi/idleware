@@ -1,20 +1,10 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/Session";
 import { Cpu, Gpu, Play, Pause, Square } from "lucide-react";
 import { Badge, Button, Card, Notice, Stat, ms } from "@/components/ui";
-import { api } from "@/lib/client/api";
-import { webgpuInfo } from "@/lib/client/embedder";
-import { ProviderRuntime, type BatchLog, type ProviderState } from "@/lib/client/provider";
-import { BATCH_SIZE, UNIT_PRICE_WEI, formatEth, type Backend } from "@/lib/config";
-
-interface Me {
-  inPool: boolean;
-  provider: { backend: Backend; warmRate: number; ready: boolean } | null;
-  active: { leaseId: string; expiresAt: number; rows: number } | null;
-  jobs: { jobId: string; status: string; unit: string; accepted: number }[];
-  batches: Record<string, number>;
-}
+import type { ProviderState } from "@/lib/client/provider";
+import { BATCH_SIZE, UNIT_PRICE_WEI, formatEth } from "@/lib/config";
+import { useProvider } from "./useProvider";
 
 export default function ProviderPage() {
   const { wallet } = useSession();
@@ -34,46 +24,7 @@ const PHASE_TEXT: Record<ProviderState["phase"], string> = {
 
 function ProviderView() {
   const { wallet, mismatch } = useSession();
-  const [gpu, setGpu] = useState<{ available: boolean; adapter?: string; reason?: string } | null>(null);
-  const [backend, setBackend] = useState<Backend>("gpu");
-  const [state, setState] = useState<ProviderState | null>(null);
-  const [log, setLog] = useState<BatchLog[]>([]);
-  const [me, setMe] = useState<Me | null>(null);
-  const runtime = useRef<ProviderRuntime | null>(null);
-
-  useEffect(() => {
-    webgpuInfo().then((g) => {
-      setGpu(g);
-      if (!g.available) setBackend("cpu");
-    });
-    return () => {
-      runtime.current?.stop();
-    };
-  }, []);
-
-  const loadMe = useCallback(
-    () =>
-      api<Me>("/api/providers/me")
-        .then(setMe)
-        .catch(() => {}),
-    [],
-  );
-  useEffect(() => {
-    if (!wallet) return;
-    loadMe();
-    const t = setInterval(loadMe, 5000);
-    return () => clearInterval(t);
-  }, [loadMe, wallet]);
-
-  const start = async (b: Backend) => {
-    await runtime.current?.stop();
-    setBackend(b);
-    const r = new ProviderRuntime(b, setState, (l) => setLog((x) => [l, ...x].slice(0, 100)));
-    runtime.current = r;
-    await r.start();
-    loadMe();
-  };
-
+  const { gpu, backend, setBackend, state, log, me, start, pause, resume, stop } = useProvider(wallet);
   const running = state && ["loading", "qualifying", "ready", "working", "paused"].includes(state.phase);
 
   const phase = state?.phase ?? "idle";
@@ -138,7 +89,7 @@ function ProviderView() {
           {!wallet && <span className="text-[13px] text-muted">Connect your wallet to start.</span>}
           {running &&
             (phase === "paused" ? (
-              <Button onClick={() => runtime.current?.resume()}>
+              <Button onClick={resume}>
                 <Play size={15} />
                 Resume
               </Button>
@@ -146,14 +97,14 @@ function ProviderView() {
               <Button
                 variant="secondary"
                 disabled={phase === "loading" || phase === "qualifying"}
-                onClick={() => runtime.current?.pause()}
+                onClick={pause}
               >
                 <Pause size={15} />
                 Pause
               </Button>
             ))}
           {running && (
-            <Button variant="secondary" className="text-bad" onClick={() => runtime.current?.stop()}>
+            <Button variant="secondary" className="text-bad" onClick={stop}>
               <Square size={14} />
               Stop
             </Button>

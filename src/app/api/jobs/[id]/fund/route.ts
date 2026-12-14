@@ -1,7 +1,8 @@
 import { requireWallet } from "@/lib/server/auth";
 import { confirmedEscrowReceipt, escrowEvents, isTxHash } from "@/lib/server/chain";
 import { HttpError, handler, json, readJson } from "@/lib/server/http";
-import { applyFunding, jobView, requireOwnedJob } from "@/lib/server/jobs";
+import { applyFunding, requireOwnedJob } from "@/lib/server/jobs";
+import { jobView } from "@/lib/server/job-queries";
 
 /** Verify the confirmed JobFunded event for this draft and lock it. */
 export const POST = handler(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {

@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import {
   BATCH_SIZE,
   COSINE_THRESHOLD,
+  EMBEDDING_DIMS,
   IDLE_POLL_MS,
   LEASE_RENEW_MS,
   LEASE_TTL_MS,
@@ -281,6 +282,7 @@ export function submitResult(wallet: string, input: ResultInput, now = Date.now(
 /** Batches awaiting the requester's spot check, with their texts and vectors. */
 export function pendingReviews(wallet: string, jobId: string) {
   const job = requireOwnedJob(jobId, wallet);
+  if (job.purged_at) return [];
   const leases = db()
     .prepare("SELECT * FROM leases WHERE job_id=? AND status='review' ORDER BY submitted_at")
     .all(job.id) as LeaseRow[];
@@ -295,7 +297,7 @@ export function pendingReviews(wallet: string, jobId: string) {
       rows: ids.map((rowId, i) => ({
         rowId,
         text: (textOf.get(job.id, rowId) as { text: string | null } | undefined)?.text ?? "",
-        vector: fromBlob(l.vectors!, i * 384, 384),
+        vector: fromBlob(l.vectors!, i * EMBEDDING_DIMS, EMBEDDING_DIMS),
       })),
     };
   });
@@ -329,7 +331,7 @@ export function recordReview(wallet: string, input: ReviewInput, now = Date.now(
   const d = db();
   d.transaction(() => {
     const res = d
-      .prepare("UPDATE leases SET status=?, reviewed_at=?, sample_row_id=?, sample_cosine=? WHERE id=? AND status='review'")
+      .prepare("UPDATE leases SET status=?, vectors=NULL, reviewed_at=?, sample_row_id=?, sample_cosine=? WHERE id=? AND status='review'")
       .run(pass ? "accepted" : "quarantined", now, input.sampledRowId, cos, lease.id);
     if (res.changes !== 1) throw new HttpError(409, "not_in_review", "Batch was already reviewed");
     if (pass) {
@@ -339,8 +341,9 @@ export function recordReview(wallet: string, input: ReviewInput, now = Date.now(
       const credit = d.prepare(
         "INSERT INTO row_credits (job_id, row_id, provider, lease_id, credited_at) VALUES (?, ?, ?, ?, ?)",
       );
+      const stride = EMBEDDING_DIMS * Float32Array.BYTES_PER_ELEMENT;
       rowIds.forEach((rowId, i) => {
-        const vec = lease.vectors!.subarray(i * 384 * 4, (i + 1) * 384 * 4);
+        const vec = lease.vectors!.subarray(i * stride, (i + 1) * stride);
         if (setRow.run(Buffer.from(vec), lease.provider, lease.backend, now, lease.id, job.id, rowId).changes !== 1) {
           throw new HttpError(409, "row_state", `Row ${rowId} is not awaiting review`);
         }

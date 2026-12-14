@@ -28,7 +28,7 @@ export function handler<A extends unknown[]>(fn: (...args: A) => Promise<Respons
         return json({ error: err.code, message: err.message, details: err.details }, err.status);
       }
       // Never log request bodies: they can contain passage text or vectors.
-      console.error("[api] unexpected error:", err instanceof Error ? err.message : String(err));
+      console.error("[api] unexpected error");
       return json({ error: "internal", message: "Unexpected server error" }, 500);
     }
   };

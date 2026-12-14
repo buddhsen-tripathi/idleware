@@ -15,7 +15,6 @@ export const POST = handler(async (req: Request) => {
       coldStartMs: Number(body.coldStartMs),
       warmRate: Number(body.warmRate),
       vectors: body.vectors as number[][],
-      adapter: typeof body.adapter === "string" ? body.adapter : undefined,
     },
     reference,
   );

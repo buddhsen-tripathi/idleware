@@ -4,22 +4,10 @@ import { RequireSession } from "@/components/WalletButton";
 import { Badge, Button, Card, Notice, ms } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { Embedder, webgpuInfo } from "@/lib/client/embedder";
-import { downloadJson, embedAll, loadEvalQueries, median, runEvalQueries, type QueryResult } from "@/lib/client/search";
+import { downloadJson, embedAll, loadEvalQueries, median, runEvalQueries } from "@/lib/client/search";
 import type { Backend } from "@/lib/config";
 import { parseCsv } from "@/lib/input";
-
-interface Run {
-  id: string;
-  label: string;
-  kind: "local" | "job";
-  jobId: string | null;
-  rowCount: number;
-  completionMs: number;
-  coldStartMs: number | null;
-  retries: number;
-  queries: QueryResult[];
-  createdAt: number;
-}
+import type { EvaluationRun as Run } from "@/lib/server/evaluation";
 
 const WARM_RUNS = 5;
 

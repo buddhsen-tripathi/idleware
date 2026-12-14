@@ -7,16 +7,7 @@ import { RequireSession } from "@/components/WalletButton";
 import { Badge, Notice } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { errorMessage } from "@/lib/client/wallet";
-
-interface JobSummary {
-  id: string;
-  status: string;
-  label: string | null;
-  rowCount: number;
-  createdAt: number;
-  deadlineAt: number | null;
-  counts: { accepted: number; failed: number };
-}
+import type { JobSummary } from "@/lib/server/job-queries";
 
 export default function JobsPage() {
   return (

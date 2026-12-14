@@ -19,7 +19,6 @@ interface Report {
   passages: number;
   runs: Omit<BackendRun, "vectors">[];
   comparison: { min: number; mean: number; p05: number; below: number } | null;
-  userAgent: string;
   at: string;
 }
 
@@ -92,7 +91,6 @@ export default function CalibratePage() {
         passages: texts.length,
         runs: runs.map(({ vectors: _v, ...r }) => r),
         comparison,
-        userAgent: navigator.userAgent,
         at: new Date().toISOString(),
       });
     } catch (err) {

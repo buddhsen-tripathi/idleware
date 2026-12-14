@@ -1,6 +1,7 @@
 import { requireWallet } from "@/lib/server/auth";
 import { handler, json } from "@/lib/server/http";
-import { jobOutput, requireOwnedJob } from "@/lib/server/jobs";
+import { requireOwnedJob } from "@/lib/server/jobs";
+import { jobOutput } from "@/lib/server/job-queries";
 
 /** Accepted vectors in input order; partial jobs mark missing rows explicitly. */
 export const GET = handler(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {

@@ -24,8 +24,7 @@ CREATE TABLE IF NOT EXISTS providers (
   qualify_min_cosine REAL NOT NULL,
   qualified_at INTEGER NOT NULL,
   last_seen INTEGER NOT NULL,
-  paused INTEGER NOT NULL DEFAULT 0,
-  adapter TEXT
+  paused INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,

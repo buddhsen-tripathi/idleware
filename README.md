@@ -12,14 +12,38 @@ requester browser ──HTTPS──▶ coordinator (Next.js + SQLite) ◀──H
         └──────── MetaMask (viem) ──▶ EmbeddingEscrow on Sepolia ◀────────────┘  (withdraw)
 ```
 
-## What is where
+## Privacy and data flow
+
+Use public passages and non-sensitive row IDs and labels. A public GitHub repository and a running coordinator
+have different audiences.
+
+| Destination | What it receives |
+| --- | --- |
+| GitHub | Files you commit and push. Review `git diff --cached` before publishing. Keep keys, RPC credentials and wallet backups outside the repository. |
+| Coordinator | Wallet login, drafts, provider performance and contributions. It checks input length and stores accepted vectors. |
+| Selected providers | The text and row IDs in their assigned batches. Providers can keep copies. |
+| Sepolia | Public wallet addresses, transaction amounts, job IDs, deadlines, counts and hashes. The escrow receives no passage text or vectors. |
+| Model hosts and RPC | The browser and coordinator download model files from Hugging Face. The browser may fetch ONNX runtime files from jsDelivr. MetaMask and the coordinator use RPC for chain requests. |
+
+Free-form search runs in the browser. Saved evaluations include the label, timing, counts, preset scores and
+any linked job ID. The app omits matched row IDs from new evaluation records.
+
+The coordinator clears passage text, titles and vectors 24 hours after settlement or the deadline, whichever comes
+first. It removes unfunded drafts after 24 hours. Cleanup runs at startup and every five minutes while the server
+is running. Job metadata, row IDs, receipts, provider records and saved evaluations can persist. Cleanup does
+not cover backups, exports or copies held by providers.
+
+## Project structure
 
 | Path | Purpose |
 | --- | --- |
 | `contracts/contracts/EmbeddingEscrow.sol` | `fundJob`, `settle`, `refundExpired`, `withdraw` (+ events) |
 | `contracts/test/EmbeddingEscrow.ts` | Invalid settlement, repeated withdrawal, reentry, failed transfer, expiry |
 | `src/lib/server/scheduler.ts` | Leases (16 rows, 60 s TTL, 15 s renewal), result checks, spot-check verdicts, requeue/quarantine |
-| `src/lib/server/jobs.ts` | Drafts, quotes, funding-event binding, settlement receipts, output, 24 h purge |
+| `src/lib/server/jobs.ts` | Drafts, quotes, funding, settlement receipts and refunds |
+| `src/lib/server/job-queries.ts` | Wallet-scoped history, progress and ordered output |
+| `src/lib/server/evaluation.ts` | Saved benchmark scores and ownership checks |
+| `src/lib/server/retention.ts` | Expired login data, draft and passage cleanup |
 | `src/lib/server/auth.ts` | EIP-4361 login bound to site, chain, single-use nonce and expiry; HTTP-only session cookie |
 | `src/lib/server/providers.ts` | Qualification against CPU reference vectors, readiness, class pool |
 | `src/lib/client/embedder.worker.ts` | Transformers.js worker: WebGPU or WASM, float32, mean pooling, L2-normalized |
@@ -28,6 +52,10 @@ requester browser ──HTTPS──▶ coordinator (Next.js + SQLite) ◀──H
 | `src/app/calibrate` | CPU-vs-GPU check on 50 known passages + local search on ten (demo step 1) |
 | `src/app/eval` | Local baseline runs and the median table for the paper (demo step 4) |
 | `public/data/` | 60 sample course descriptions and the five evaluation queries |
+
+Routes in `src/app/api/` handle HTTP and login checks. Shared UI lives in `src/components/`. The requester
+keeps provider selection, spot checks and output in separate components beside their pages. The provider
+page uses `useProvider` to manage its browser worker and polling.
 
 ## API
 
@@ -49,15 +77,18 @@ All endpoints live under `/api` and use the wallet session cookie.
 
 ## Run it locally (Hardhat chain)
 
+The app's npm scripts disable Next.js telemetry. Both `npm run dev` and `npm start` bind to `127.0.0.1`.
+Use `.env.example` as a reference. Only put public values in `NEXT_PUBLIC_*`. The commands below use a POSIX shell.
+
 ```bash
-npm install
-npm --prefix contracts install
+npm ci
+npm --prefix contracts ci
 npm --prefix contracts run node                 # terminal 1: local chain on :8545
-npm --prefix contracts run deploy:local         # prints the escrow address
+npm --prefix contracts run deploy:local         # use the printed address below
 
 cat > .env.local <<EOF
 NEXT_PUBLIC_CHAIN_ID=31337
-NEXT_PUBLIC_ESCROW_ADDRESS=0x5FbDB2315678afecb367f032d93F642f64180aa3
+NEXT_PUBLIC_ESCROW_ADDRESS=$(node -p "require('./contracts/deployments/31337.json').address")
 RPC_URL=http://127.0.0.1:8545
 EOF
 npm run build && npm start                      # terminal 2: http://localhost:3000
@@ -75,7 +106,7 @@ Leave `NEXT_PUBLIC_ESCROW_ADDRESS` empty. With both npm dependency sets installe
 ```bash
 npm --prefix contracts run compile
 npm run build
-IDLEWARE_ESCROW_SETUP=1 npm start -- --hostname 127.0.0.1
+IDLEWARE_ESCROW_SETUP=1 npm start
 ```
 
 Open [Set up escrow](http://localhost:3000/setup) and connect MetaMask. Approve the deployment using Sepolia test ETH
@@ -89,7 +120,8 @@ Enable setup only on a loopback-bound server. Restart without the setup flag bef
 
 ```bash
 cd contracts
-DEPLOYER_PRIVATE_KEY=0x… SEPOLIA_RPC_URL=https://… npm run deploy:sepolia
+# Inject DEPLOYER_PRIVATE_KEY and optionally SEPOLIA_RPC_URL via your secret manager.
+npm run deploy:sepolia
 ```
 
 Then set `NEXT_PUBLIC_CHAIN_ID=11155111`, `NEXT_PUBLIC_ESCROW_ADDRESS`, `RPC_URL` (see `.env.example`) and rebuild:
@@ -137,6 +169,4 @@ npm run typecheck
 - The contract enforces arithmetic only. It trusts the requester's counts, and a requester who never settles can let
   the job expire, recover the deposit and leave providers unpaid. Both views disclose this before work starts.
 - Settling freezes the job: rows not yet accepted are not paid.
-- The coordinator and assigned providers can read inputs. Text and vectors never go on-chain or into logs, and server
-  copies are deleted 24 hours after a job closes; providers may keep copies.
 - Not built yet: a general-purpose proxy, developer API keys, WebSockets.

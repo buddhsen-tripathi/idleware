@@ -2,7 +2,8 @@ import { requireEscrow } from "@/lib/server/chain";
 import { publicChainId, type ComputeMode } from "@/lib/config";
 import { requireWallet } from "@/lib/server/auth";
 import { HttpError, handler, json, readJson } from "@/lib/server/http";
-import { createDraft, listJobs, validateRowsShape } from "@/lib/server/jobs";
+import { createDraft, validateRowsShape } from "@/lib/server/jobs";
+import { listJobs } from "@/lib/server/job-queries";
 import { countTokens } from "@/lib/server/model";
 
 /** Validate rows and settings; return a draft ID, manifest hash and exact quote. */

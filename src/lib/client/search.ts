@@ -38,7 +38,6 @@ export interface EvalQuery {
 
 export interface QueryResult {
   query: string;
-  top: string[];
   hits: number;
   found: boolean;
 }
@@ -53,9 +52,8 @@ export async function runEvalQueries(embedder: Embedder, rows: IndexedRow[], que
   const out: QueryResult[] = [];
   for (const q of queries) {
     const hits = await search(embedder, q.query, rows, 5);
-    const top = hits.map((h) => h.id);
-    const n = top.filter((id) => q.relevant.includes(id)).length;
-    out.push({ query: q.query, top, hits: n, found: n > 0 });
+    const n = hits.filter(({ id }) => q.relevant.includes(id)).length;
+    out.push({ query: q.query, hits: n, found: n > 0 });
   }
   return out;
 }

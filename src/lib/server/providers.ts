@@ -15,7 +15,6 @@ export interface ProviderRow {
   qualified_at: number;
   last_seen: number;
   paused: number;
-  adapter: string | null;
 }
 
 export interface ProviderView {
@@ -24,8 +23,6 @@ export interface ProviderView {
   warmRate: number;
   coldStartMs: number;
   ready: boolean;
-  paused: boolean;
-  lastSeen: number;
 }
 
 export function classPool(): Set<string> | null {
@@ -50,8 +47,6 @@ export function view(p: ProviderRow, now = Date.now()): ProviderView {
     warmRate: p.warm_rate,
     coldStartMs: p.cold_start_ms,
     ready: isReady(p, now),
-    paused: !!p.paused,
-    lastSeen: p.last_seen,
   };
 }
 
@@ -74,7 +69,6 @@ export interface QualifyInput {
   coldStartMs: number;
   warmRate: number;
   vectors: number[][];
-  adapter?: string;
 }
 
 /**
@@ -106,10 +100,10 @@ export function qualify(wallet: string, input: QualifyInput, reference: number[]
 
   db()
     .prepare(
-      `INSERT INTO providers (wallet, device_id, backend, cold_start_ms, warm_rate, qualify_min_cosine, qualified_at, last_seen, paused, adapter)
-       VALUES (@wallet, @device_id, @backend, @cold, @rate, @minCos, @now, @now, 0, @adapter)
+      `INSERT INTO providers (wallet, device_id, backend, cold_start_ms, warm_rate, qualify_min_cosine, qualified_at, last_seen, paused)
+       VALUES (@wallet, @device_id, @backend, @cold, @rate, @minCos, @now, @now, 0)
        ON CONFLICT(wallet) DO UPDATE SET device_id=@device_id, backend=@backend, cold_start_ms=@cold, warm_rate=@rate,
-         qualify_min_cosine=@minCos, qualified_at=@now, last_seen=@now, paused=0, adapter=@adapter`,
+         qualify_min_cosine=@minCos, qualified_at=@now, last_seen=@now, paused=0`,
     )
     .run({
       wallet: wallet.toLowerCase(),
@@ -119,7 +113,6 @@ export function qualify(wallet: string, input: QualifyInput, reference: number[]
       rate,
       minCos,
       now,
-      adapter: input.adapter?.slice(0, 200) ?? null,
     });
   return { minCosine: minCos, provider: view(getProvider(wallet)!, now) };
 }

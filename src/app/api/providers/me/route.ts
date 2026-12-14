@@ -10,7 +10,6 @@ export const GET = handler(async () => {
     wallet,
     inPool: inClassPool(wallet),
     provider: p ? view(p) : null,
-    deviceId: p?.device_id ?? null,
     ...providerSummary(wallet),
   });
 });
