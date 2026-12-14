@@ -1,0 +1,22 @@
+[
+  {
+    "query": "how computers learn from examples",
+    "relevant": ["CS340", "CS445", "STAT420", "CS455", "CS470", "CS380", "CS460", "LING350", "STAT440", "CS475"]
+  },
+  {
+    "query": "writing my own songs and understanding how chords and harmony work",
+    "relevant": ["MUS110", "MUS220", "MUS305"]
+  },
+  {
+    "query": "how species change over generations and pass traits to their children",
+    "relevant": ["BIO210", "BIO310", "BIO330"]
+  },
+  {
+    "query": "why prices go up and how governments try to steer the economy",
+    "relevant": ["ECON101", "ECON202", "ECON310", "ECON350"]
+  },
+  {
+    "query": "what life was like under ancient and medieval rulers",
+    "relevant": ["HIST210", "HIST230", "HIST220", "HIST330"]
+  }
+]
