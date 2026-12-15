@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, Check, X } from "lucide-react";
+import { ArrowRight, Check, SlidersHorizontal, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { parseEther, type Address, type Hex } from "viem";
@@ -109,99 +109,104 @@ export default function RequesterPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <h1>New job</h1>
-        <p className="mt-1.5 text-muted">Turn public text into a searchable index.</p>
+        <p className="mt-1 text-[15px] text-muted">Build a searchable index from public text.</p>
       </div>
-      <Passages
-        onChange={(input, ok) => {
-          setRows(input);
-          setValid(ok);
-          setError(null);
-        }}
-      />
-
-      <ProviderPicker selection={selection} />
-
-      <section className="border-t border-line pt-5">
-        <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr]">
-          <label className="min-w-0">
-            <span className="mb-2 block text-[13px] font-medium">Spending limit</span>
-            <span className="relative block">
-              <input
-                className="field pr-20 tabular-nums"
-                inputMode="decimal"
-                value={limitEth}
-                onChange={(e) => setLimitEth(e.target.value)}
-              />
-              <span className="pointer-events-none absolute top-2.5 right-3 text-xs text-muted">test ETH</span>
-            </span>
-          </label>
-          <div>
-            <div className="mb-2 text-[13px] font-medium">Deadline</div>
-            <div className="segments w-full" role="group" aria-label="Deadline">
-              {DEADLINE_MINUTES.map((m) => (
-                <button key={m} aria-pressed={deadline === m} onClick={() => setDeadline(m)}>
-                  {m} min
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="min-w-0">
-            <span className="mb-2 block text-[13px] font-medium">
-              Run label <span className="font-normal text-muted">(optional)</span>
-            </span>
-            <input
-              className="field"
-              maxLength={60}
-              placeholder="e.g. remote-gpu"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </label>
-        </div>
-        {limitWei === null && <Notice tone="bad">Enter a valid ETH amount.</Notice>}
-        {overLimit && <Notice tone="bad">Deposit exceeds your limit. Remove passages or raise the limit.</Notice>}
-      </section>
-
-      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
-        <div>
-          <div className="font-medium">
-            Deposit <span className="ml-2 tabular-nums">{formatEth(quoteWei)} test ETH</span>
-          </div>
-          <p className="mt-1 text-xs text-muted">{formatEth(UNIT_PRICE_WEI)} test ETH per accepted passage · Gas extra</p>
-        </div>
-        {wallet && !escrow ? (
-          canSetup ? (
-            <a
-              className="rounded-lg bg-ink px-3.5 py-2 text-[13px] font-medium text-white hover:bg-zinc-700"
-              href="/setup"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Set up escrow ↗
-            </a>
-          ) : (
-            <span className="text-[13px] text-muted">Funding is unavailable until escrow is set up.</span>
-          )
-        ) : (
-          <Button
-            className="w-full sm:w-auto"
-            disabled={!ready || busy}
-            onClick={() => {
+      <div className="grid items-start gap-7 min-[70rem]:grid-cols-[minmax(0,1fr)_310px] xl:gap-10">
+        <div className="min-w-0 space-y-6">
+          <Passages
+            onChange={(input, ok) => {
+              setRows(input);
+              setValid(ok);
               setError(null);
-              setAck(false);
-              setRiskAck(false);
-              setReviewing(true);
-              review.current?.showModal();
             }}
-          >
-            Review job <ArrowRight size={15} />
-          </Button>
-        )}
+          />
+
+          <ProviderPicker selection={selection} />
+        </div>
+        <section aria-labelledby="settings-heading" className="panel space-y-5 p-4 sm:p-5">
+          <h2 id="settings-heading" className="flex items-center gap-2">
+            <SlidersHorizontal size={16} className="text-muted" /> Job settings
+          </h2>
+          <div className="grid gap-4 sm:max-[70rem]:grid-cols-2">
+            <label className="min-w-0">
+              <span className="mb-2 block text-[13px] font-medium">Spending limit</span>
+              <span className="relative block">
+                <input
+                  className="field pr-20 tabular-nums"
+                  inputMode="decimal"
+                  value={limitEth}
+                  onChange={(e) => setLimitEth(e.target.value)}
+                />
+                <span className="pointer-events-none absolute top-2.5 right-3 text-xs text-muted">test ETH</span>
+              </span>
+            </label>
+            <div>
+              <div className="mb-2 text-[13px] font-medium">Deadline</div>
+              <div className="segments w-full" role="group" aria-label="Deadline">
+                {DEADLINE_MINUTES.map((m) => (
+                  <button key={m} aria-pressed={deadline === m} onClick={() => setDeadline(m)}>
+                    {m} min
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="min-w-0">
+              <span className="mb-2 block text-[13px] font-medium">
+                Run label <span className="font-normal text-muted">(optional)</span>
+              </span>
+              <input
+                className="field"
+                maxLength={60}
+                placeholder="e.g. remote-gpu"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </label>
+          </div>
+          {limitWei === null && <Notice tone="bad">Enter a valid ETH amount.</Notice>}
+          {overLimit && <Notice tone="bad">Deposit exceeds your limit. Remove passages or raise the limit.</Notice>}
+          <div className="space-y-3 border-t border-line pt-4">
+            <div aria-live="polite" aria-atomic="true">
+              <div className="flex items-center justify-between gap-2 text-[13px] font-medium">
+                Deposit <span className="tabular-nums">{formatEth(quoteWei)} test ETH</span>
+              </div>
+              <p className="mt-1 text-xs text-muted">{formatEth(UNIT_PRICE_WEI)} test ETH per passage + gas</p>
+            </div>
+            {wallet && !escrow ? (
+              canSetup ? (
+                <a
+                  className="block rounded-lg text-center bg-ink px-3.5 py-2 text-[13px] font-medium text-white hover:bg-zinc-700"
+                  href="/setup"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Set up escrow ↗
+                </a>
+              ) : (
+                <span className="text-[13px] text-muted">Funding is unavailable until escrow is set up.</span>
+              )
+            ) : (
+              <Button
+                className="w-full"
+                disabled={!ready || busy}
+                onClick={() => {
+                  setError(null);
+                  setAck(false);
+                  setRiskAck(false);
+                  setReviewing(true);
+                  review.current?.showModal();
+                }}
+              >
+                Review job <ArrowRight size={15} />
+              </Button>
+            )}
+          </div>
+          {error && !reviewing && <Notice tone="bad">{error}</Notice>}
+        </section>
       </div>
-      {error && !reviewing && <Notice tone="bad">{error}</Notice>}
 
       <dialog
         ref={review}

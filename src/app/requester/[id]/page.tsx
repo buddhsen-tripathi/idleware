@@ -3,6 +3,7 @@ import { CheckCircle2, Timer } from "lucide-react";
 import { use, useCallback, useEffect, useState } from "react";
 import type { Address, Hex } from "viem";
 import { RequireSession } from "@/components/WalletButton";
+import { WalletLabel } from "@/components/WalletLabel";
 import { useSession } from "@/components/Session";
 import { Badge, Button, Card, Notice, ProgressBar, Stat, ms, short } from "@/components/ui";
 import { api } from "@/lib/client/api";
@@ -185,7 +186,10 @@ function JobDashboard({ id }: { id: string }) {
               {job.lateRejections > 0 && <span>{job.lateRejections} late results rejected</span>}
             </div>
           ) : (
-            <Card title="Progress">
+            <Card
+              title="Progress"
+              right={<span className="text-[13px] tabular-nums text-muted">{Math.floor((job.counts.accepted / job.rowCount) * 100)}% accepted</span>}
+            >
               <ProgressBar
                 total={job.rowCount}
                 parts={[
@@ -217,7 +221,7 @@ function JobDashboard({ id }: { id: string }) {
               <ul className="space-y-3 text-sm">
                 {job.providers.map((p, i) => (
                   <li key={p.wallet} className="flex flex-wrap items-center gap-2">
-                    <span className="mono">{short(p.wallet)}</span>
+                    <WalletLabel address={p.wallet} />
                     <Badge tone={p.backend === "gpu" ? "accent" : "neutral"}>{p.backend.toUpperCase()}</Badge>
                     <Badge tone={p.ready ? "good" : "neutral"}>{p.ready ? "online" : "offline"}</Badge>
                     <span className="w-full text-[13px] text-muted">

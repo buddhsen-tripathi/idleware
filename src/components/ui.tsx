@@ -13,7 +13,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5 ${className}`}>
+    <section className={`panel p-4 sm:p-5 ${className}`}>
       {(title || right) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {title && <h2>{title}</h2>}
@@ -27,7 +27,7 @@ export function Card({
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-ink text-white shadow-xs hover:bg-zinc-700",
+  primary: "bg-ink text-white shadow-xs hover:bg-neutral-700",
   secondary: "border border-line bg-white shadow-xs hover:bg-surface",
   danger: "bg-bad text-white hover:bg-bad/90",
   ghost: "hover:bg-black/5",
@@ -44,7 +44,7 @@ export function Button({
     <button
       {...rest}
       disabled={rest.disabled || busy}
-      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-[background-color,transform] enabled:active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-45 ${VARIANTS[variant]} ${className}`}
     >
       {busy && <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />}
       {children}
@@ -101,7 +101,7 @@ export function ProgressBar({
 }) {
   return (
     <div
-      className="flex h-2 w-full overflow-hidden rounded bg-black/5"
+      className="meter flex h-5 w-full overflow-hidden rounded-sm bg-stone-200"
       role="img"
       aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}
     >

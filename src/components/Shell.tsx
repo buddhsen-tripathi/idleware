@@ -13,10 +13,10 @@ import {
   PanelLeft,
   X,
   Box,
-  ChevronUp,
+  ChevronsUpDown,
   ChevronRight,
 } from "lucide-react";
-import { COSINE_THRESHOLD, MODEL_ID, MODEL_REVISION, LOCAL_CHAIN_ID, publicChainId } from "@/lib/config";
+import { COSINE_THRESHOLD, EMBEDDING_DIMS, MODEL_DTYPE, MODEL_ID, MODEL_REVISION, LOCAL_CHAIN_ID, publicChainId } from "@/lib/config";
 import { useSession } from "./Session";
 import { WalletButton } from "./WalletButton";
 import { Credits } from "./Credits";
@@ -42,7 +42,7 @@ const sections = [
 
 function Mark() {
   return (
-    <svg viewBox="0 0 32 32" className="size-7 fill-accent" aria-hidden="true">
+    <svg viewBox="0 0 32 32" className="size-6 fill-brand" aria-hidden="true">
       <path d="M0 22 6 10h6L6 22zM7 27 18 5h6L13 27zM20 22l6-12h6l-6 12z" />
     </svg>
   );
@@ -52,9 +52,9 @@ function Sidebar({ close }: { close?: () => void }) {
   const path = usePathname();
   const { wallet } = useSession();
   return (
-    <div className="flex h-full flex-col overflow-y-auto border-r border-line bg-[#fafafa]">
-      <div className="flex h-16 shrink-0 items-center justify-between px-5">
-        <Link href="/" onClick={close} className="flex items-center gap-2 text-[21px] font-semibold tracking-[-0.055em]">
+    <div className="flex h-full flex-col overflow-y-auto bg-shell">
+      <div className="flex h-16 shrink-0 items-center justify-between px-4">
+        <Link href="/" onClick={close} className="flex items-center gap-2 text-[22px] font-bold tracking-[-0.055em]">
           <Mark />
           idleware
         </Link>
@@ -64,10 +64,25 @@ function Sidebar({ close }: { close?: () => void }) {
           </button>
         )}
       </div>
-      <nav className="grow space-y-7 px-3 py-5">
+      <details className="mx-2 rounded-lg border border-line text-xs text-muted">
+        <summary className="flex list-none items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-black/3 [&::-webkit-details-marker]:hidden">
+          <span className="grid size-8 place-items-center rounded-md bg-ink text-white"><Box size={19} /></span>
+          <span>
+            <span className="block text-[13px] font-medium text-ink">{MODEL_ID.split("/").pop()}</span>
+            {EMBEDDING_DIMS} dimensions
+          </span>
+          <ChevronsUpDown size={14} className="ml-auto" />
+        </summary>
+        <div className="space-y-1 border-t border-line px-2.5 py-2">
+          <p className="mono" title={MODEL_REVISION}>{MODEL_REVISION.slice(0, 12)} · {MODEL_DTYPE}</p>
+          <p>Mean pooling · L2 normalized</p>
+          <p>Cosine threshold ≥ {COSINE_THRESHOLD}</p>
+        </div>
+      </details>
+      <nav className="grow space-y-6 px-2 py-5">
         {sections.map(({ label, items }) => (
           <div key={label} className="space-y-1">
-            <div className="mb-2 px-3 text-xs font-medium text-muted">{label}</div>
+            <div className="mb-1.5 px-2 text-xs font-medium text-muted">{label}</div>
             {items.map(({ href, name, icon: Icon }) => {
               const active = path === href || (href === "/jobs" && path.startsWith("/requester/"));
               return (
@@ -76,9 +91,9 @@ function Sidebar({ close }: { close?: () => void }) {
                   href={href}
                   aria-current={active ? "page" : undefined}
                   onClick={close}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${active ? "bg-[#ececf0] font-medium text-ink" : "text-zinc-600 hover:bg-black/4 hover:text-ink"}`}
+                  className={`flex items-center gap-2.5 rounded-md px-2 py-2 text-[13px] transition-colors ${active ? "bg-black/6 font-medium text-ink" : "text-neutral-600 hover:bg-black/4 hover:text-ink"}`}
                 >
-                  <Icon size={17} />
+                  <Icon size={15} />
                   {name}
                 </Link>
               );
@@ -87,19 +102,6 @@ function Sidebar({ close }: { close?: () => void }) {
         ))}
       </nav>
       {wallet && <Credits key={wallet} />}
-      <details className="group border-t border-line p-3 text-[13px] text-muted">
-        <summary className="flex list-none items-center gap-2.5 rounded-md p-2 hover:bg-black/4 [&::-webkit-details-marker]:hidden">
-          <Box size={16} /> Model details <ChevronUp size={14} className="ml-auto group-open:rotate-180" />
-        </summary>
-        <div className="space-y-1 px-2 py-2 text-xs">
-          <p className="font-medium text-ink">{MODEL_ID}</p>
-          <p className="mono" title={MODEL_REVISION}>
-            {MODEL_REVISION.slice(0, 12)} · fp32
-          </p>
-          <p>Mean pooling · L2 normalized</p>
-          <p>Cosine threshold ≥ {COSINE_THRESHOLD}</p>
-        </div>
-      </details>
     </div>
   );
 }
@@ -125,9 +127,9 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => desktop.removeEventListener("change", resize);
   }, []);
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh bg-shell md:p-2 md:pl-0">
       {wide && !hidden && (
-        <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 md:block">
+        <aside className="sticky top-2 hidden h-[calc(100dvh-1rem)] w-58 shrink-0 md:block">
           <Sidebar />
         </aside>
       )}
@@ -142,8 +144,8 @@ export function Shell({ children }: { children: ReactNode }) {
       >
         {menuOpen && <Sidebar close={() => menu.current?.close()} />}
       </dialog>
-      <div className="min-w-0 flex-1">
-        <header className="flex h-15 items-center gap-2 border-b border-line px-3 sm:px-6">
+      <div className={`min-w-0 flex-1 bg-white md:rounded-lg md:border md:border-line ${hidden ? "md:ml-2" : "md:ml-1.5"}`}>
+        <header className="flex h-14 items-center gap-2 border-b border-line px-3 md:h-12 md:border-0 md:pr-0">
           <button
             aria-label="Open menu"
             className="icon-button md:hidden"
@@ -165,7 +167,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Mark />
           </Link>
           <span className="mx-1 hidden h-4 border-l border-line sm:block" />
-          <div className="hidden items-center gap-2 text-[13px] font-medium sm:flex">
+          <div className="hidden items-center gap-2 text-[13px] font-medium sm:flex md:max-[54rem]:hidden">
             {path.startsWith("/requester/") ? (
               <>
                 <Link href="/jobs" className="text-muted hover:text-ink">
@@ -182,16 +184,22 @@ export function Shell({ children }: { children: ReactNode }) {
               "Requester"
             )}
           </div>
-          <span className="ml-auto mr-1 flex items-center gap-1.5 text-xs text-muted sm:mr-3 sm:text-[13px]">
-            <svg width="12" height="18" viewBox="0 0 12 20" aria-hidden="true" fill="currentColor">
-              <path d="m6 0 6 10-6 3.5L0 10zm0 15 6-3.5L6 20l-6-8.5z" />
-              <path fill="#fff" opacity=".45" d="M6 0v13.5L0 10zm0 15v5l-6-8.5z" />
+          <div className="ml-auto flex items-center gap-3 md:relative md:-top-px md:-right-px md:h-12 md:gap-5 md:border-b md:border-line md:bg-shell md:pr-3 md:pl-2">
+            <svg aria-hidden="true" viewBox="0 0 68 48" className="absolute top-0 -left-[68px] hidden h-12 w-[68px] md:block">
+              <path fill="var(--color-shell)" d="M0 0H68V48C40 48 32 0 0 0Z" />
+              <path fill="none" stroke="var(--color-line)" d="M0 .5C32 .5 40 47.5 68 47.5" />
             </svg>
-            {publicChainId() === LOCAL_CHAIN_ID ? "Hardhat" : "Sepolia"}
-          </span>
-          <WalletButton />
+            <span className="flex items-center gap-1.5 text-xs text-muted sm:text-[13px]">
+              <svg width="12" height="18" viewBox="0 0 12 20" aria-hidden="true" fill="currentColor">
+                <path d="m6 0 6 10-6 3.5L0 10zm0 15 6-3.5L6 20l-6-8.5z" />
+                <path fill="#fff" opacity=".45" d="M6 0v13.5L0 10zm0 15v5l-6-8.5z" />
+              </svg>
+              {publicChainId() === LOCAL_CHAIN_ID ? "Hardhat" : "Sepolia"}
+            </span>
+            <WalletButton />
+          </div>
         </header>
-        <main className="mx-auto w-full max-w-[900px] space-y-5 px-5 py-7 sm:px-10 sm:py-10">
+        <main className="mx-auto w-full max-w-[1056px] space-y-6 px-4 py-6 sm:px-8 md:pt-9 lg:px-10 lg:pb-14">
           {error && <Notice tone="bad">{error}</Notice>}
           {mismatch && <Notice tone="warn">Account changed in MetaMask. Sign out and reconnect to switch wallets.</Notice>}
           {children}

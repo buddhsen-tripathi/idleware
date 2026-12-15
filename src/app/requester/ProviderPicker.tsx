@@ -1,7 +1,8 @@
 import { Cpu, Gpu, Layers } from "lucide-react";
 import { useEffect, useState } from "react";
+import { WalletLabel } from "@/components/WalletLabel";
 import { useSession } from "@/components/Session";
-import { Badge, Notice, ms, short } from "@/components/ui";
+import { Badge, Notice, ms } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { errorMessage } from "@/lib/client/wallet";
 import { COMPUTE_MODES, type ComputeMode } from "@/lib/config";
@@ -68,13 +69,13 @@ export function ProviderPicker({ selection }: { selection: ReturnType<typeof use
           <h2>Providers</h2>
           <p className="mt-1 text-[13px] text-muted">
             {!wallet
-              ? "Connect your wallet to see available providers."
+              ? "Connect a wallet to see providers."
               : providers.length
                 ? "Select one or two wallets."
-                : "No providers ready for this mode."}
+                : "No providers available."}
           </p>
         </div>
-        <div className="segments" role="group" aria-label="Compute">
+        <div className="segments max-[420px]:w-full" role="group" aria-label="Compute">
           {COMPUTE_MODES.map((c) => {
             const { label, Icon } = modes[c];
             return (
@@ -111,9 +112,7 @@ export function ProviderPicker({ selection }: { selection: ReturnType<typeof use
                 disabled={selected.length >= 2 && !selected.includes(p.wallet)}
                 onChange={() => toggleProvider(p.wallet)}
               />
-              <span className="mono text-[13px]" title={p.wallet}>
-                {short(p.wallet)}
-              </span>
+              <WalletLabel address={p.wallet} />
               <Badge>{p.backend.toUpperCase()}</Badge>
               <span className="ml-auto text-[13px] tabular-nums" title={`Cold start ${ms(p.coldStartMs)}`}>
                 {p.warmRate.toFixed(1)} <span className="text-muted">texts/s</span>

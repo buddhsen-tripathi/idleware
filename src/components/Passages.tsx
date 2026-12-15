@@ -1,12 +1,45 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, FileSpreadsheet, FileText, FlaskConical, Info, LoaderCircle, Type, X } from "lucide-react";
+import { Check, ChevronDown, FileSpreadsheet, FileText, FlaskConical, Info, LoaderCircle, Type, X } from "lucide-react";
 import { tokenCounter } from "@/lib/client/embedder";
 import { errorMessage } from "@/lib/client/wallet";
 import { MAX_ROWS, MAX_TOKENS } from "@/lib/config";
 import { FLAG_LABEL, applyTokenCounts, parseCsv, parsePasted, type FlaggedRow, type ParseResult } from "@/lib/input";
 import { Button, Notice } from "./ui";
+
+function UploadFolder() {
+  return (
+    <span aria-hidden="true" className="relative mb-4 h-20 w-24">
+      <span className="absolute inset-x-1 bottom-0 h-12 rounded-lg bg-[#b44109] before:absolute before:-top-1 before:left-0 before:h-3 before:w-10 before:rounded-t-lg before:bg-[#b44109]" />
+      <span className="absolute inset-0">
+        <span className="folder-paper" />
+        <span className="folder-paper" />
+      </span>
+      <span className="absolute inset-x-0 bottom-0 h-11 rounded-lg bg-linear-to-b from-[#eb874e] to-[#c44509] shadow-sm ring-1 ring-black/5 ring-inset" />
+    </span>
+  );
+}
+
+function PassagePreview({ rows }: { rows: FlaggedRow[] }) {
+  return (
+    <ul aria-label="Passage preview" className="max-h-[165px] divide-y divide-line overflow-y-auto rounded-xl border border-line">
+      {rows.map((row) => (
+        <li key={row.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_40px]">
+          <details className="group text-[13px]">
+            <summary className="flex list-none items-center gap-3 px-3 py-2.5 hover:bg-surface [&::-webkit-details-marker]:hidden">
+              <span className="mono max-w-1/4 truncate text-xs text-muted" title={row.id}>{row.id}</span>
+              <span className="min-w-0 flex-1 truncate">{row.title || row.text}</span>
+              <span className="text-xs tabular-nums text-muted">{row.tokens} tokens</span>
+              <ChevronDown size={14} className="text-muted transition-transform group-open:rotate-180" />
+            </summary>
+            <p className="px-3 pb-3 wrap-anywhere text-muted">{row.text}</p>
+          </details>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: boolean) => void }) {
   const [mode, setMode] = useState<"csv" | "paste">("csv");
@@ -82,7 +115,7 @@ export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: b
           </button>
         </div>
         <button
-          className="inline-flex items-center gap-1.5 rounded-md px-1 py-2 text-[13px] font-medium text-accent hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-md px-1 py-2 text-[13px] font-medium text-muted hover:text-accent"
           onClick={() => {
             setMode("csv");
             ingest("sample-courses.csv", async () => {
@@ -97,9 +130,9 @@ export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: b
         </button>
       </div>
       {source ? (
-        <div className="flex items-center gap-3 rounded-xl border border-line px-4 py-4">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface p-3 sm:gap-3">
           <FileText size={21} className="text-accent" />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-32 flex-1">
             <p className="truncate font-medium">{source}</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted" role="status">
               {counting ? (
@@ -149,7 +182,8 @@ export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: b
             }}
           />
           <button
-            className={`dropzone group flex min-h-44 [&>span]:pointer-events-none w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-4 py-6 transition-colors hover:border-accent/70 hover:bg-accent/5 ${drag ? "border-accent bg-accent/5" : "border-zinc-300 bg-[#fbfbfd]"}`}
+            data-dragging={drag}
+            className={`dropzone flex min-h-52 sm:min-h-60 [&>span]:pointer-events-none w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-4 py-6 transition-colors hover:border-accent/70 hover:bg-accent/5 ${drag ? "border-accent bg-accent/5" : "border-stone-300 bg-[#fcfbf9]"}`}
             onClick={() => picker.current?.click()}
             onDragOver={(e) => {
               e.preventDefault();
@@ -163,16 +197,7 @@ export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: b
               if (file) upload(file);
             }}
           >
-            <span
-              className="pointer-events-none relative mb-2 flex h-14 w-20 items-center justify-center"
-              aria-hidden="true"
-            >
-              <span className="absolute left-2 h-10 w-8 -rotate-18 rounded-md border border-indigo-200 bg-indigo-100 transition-transform group-hover:-rotate-25" />
-              <span className="absolute right-2 h-10 w-8 rotate-18 rounded-md border border-indigo-200 bg-indigo-100 transition-transform group-hover:rotate-25" />
-              <span className="relative -top-1 rounded-lg border border-zinc-200 bg-white p-2.5 text-accent shadow-sm">
-                <FileSpreadsheet size={25} />
-              </span>
-            </span>
+            <UploadFolder />
             <span className="font-medium">
               Drop a CSV here or <span className="text-accent">browse</span>
             </span>
@@ -186,7 +211,7 @@ export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: b
         <div className="flex flex-col items-end gap-2">
           <textarea
             aria-label="Passages"
-            className="field min-h-32 py-3"
+            className="field min-h-40 py-3 sm:min-h-48"
             placeholder="One English passage per line"
             value={pasted}
             onChange={(e) => setPasted(e.target.value)}
@@ -200,6 +225,7 @@ export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: b
           </Button>
         </div>
       )}
+      {!!rows.length && !errors.length && !flagged.length && <PassagePreview rows={rows} />}
       {errors.map((e) => (
         <Notice key={e} tone="bad">
           {e}
@@ -231,7 +257,7 @@ export function Passages({ onChange }: { onChange: (rows: FlaggedRow[], valid: b
       )}
       <p className="flex gap-1.5 text-[13px] text-muted">
         <Info size={14} className="mt-0.5" />
-        Public text only. The coordinator and selected providers can read your passages.
+        The coordinator and selected providers can read these passages.
       </p>
     </section>
   );

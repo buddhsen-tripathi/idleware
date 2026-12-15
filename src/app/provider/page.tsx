@@ -37,11 +37,11 @@ function ProviderView() {
             {PHASE_TEXT[phase]}
           </Badge>
         </div>
-        <p className="mt-1.5 text-muted">Keep this tab open to process up to {BATCH_SIZE} passages at a time.</p>
+        <p className="mt-1 text-[15px] text-muted">Keep this tab open to process batches of up to {BATCH_SIZE} passages.</p>
       </div>
       {me && !me.inPool && <Notice tone="bad">This wallet isn’t in the class pool. Ask the coordinator to add it.</Notice>}
 
-      <section className="space-y-4">
+      <section className="panel space-y-5 p-4 sm:p-5">
         <div className="grid gap-3 sm:grid-cols-2">
           {(["cpu", "gpu"] as const).map((b) => {
             const Icon = b === "cpu" ? Cpu : Gpu;
@@ -72,11 +72,13 @@ function ProviderView() {
             );
           })}
         </div>
-        <p className="max-w-2xl text-[13px] leading-relaxed text-muted">
-          {formatEth(UNIT_PRICE_WEI)} test ETH per accepted passage. The requester reports counts and must settle before
-          expiry. Otherwise they can reclaim the deposit and you earn nothing.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-1">
+          <p className="font-medium">{formatEth(UNIT_PRICE_WEI)} test ETH per accepted passage</p>
+          <p className="text-[13px] text-muted">
+            The requester confirms the count. If they miss the deadline, they get a full refund and you earn nothing.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
           {!running && (
             <Button
               disabled={!wallet || mismatch || !me?.inPool || (backend === "gpu" && !gpu?.available)}
