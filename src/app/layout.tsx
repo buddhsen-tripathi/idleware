@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { SessionProvider } from "@/components/Session";
+import { SharingProvider } from "@/components/Sharing";
 import { Shell } from "@/components/Shell";
 
 export const metadata: Metadata = {
@@ -13,7 +14,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="antialiased">
         <SessionProvider>
-          <Shell>{children}</Shell>
+          <SharingProvider>
+            <Shell>{children}</Shell>
+          </SharingProvider>
         </SessionProvider>
       </body>
     </html>

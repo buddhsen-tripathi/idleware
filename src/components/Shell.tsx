@@ -17,6 +17,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { COSINE_THRESHOLD, EMBEDDING_DIMS, MODEL_DTYPE, MODEL_ID, MODEL_REVISION, LOCAL_CHAIN_ID, publicChainId } from "@/lib/config";
+import { useSharing } from "./Sharing";
 import { useSession } from "./Session";
 import { WalletButton } from "./WalletButton";
 import { Credits } from "./Credits";
@@ -51,6 +52,7 @@ function Mark() {
 function Sidebar({ close }: { close?: () => void }) {
   const path = usePathname();
   const { wallet } = useSession();
+  const { running, state } = useSharing();
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-shell">
       <div className="flex h-16 shrink-0 items-center justify-between px-4">
@@ -95,6 +97,11 @@ function Sidebar({ close }: { close?: () => void }) {
                 >
                   <Icon size={15} />
                   {name}
+                  {href === "/provider" && running && (
+                    <span className={`ml-auto text-xs ${state?.phase === "paused" ? "text-muted" : "text-good"}`}>
+                      {state?.phase === "paused" ? "Paused" : state?.phase === "working" ? "Working" : "Sharing"}
+                    </span>
+                  )}
                 </Link>
               );
             })}

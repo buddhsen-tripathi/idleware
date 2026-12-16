@@ -3,7 +3,7 @@ import { useSession } from "@/components/Session";
 import { Cpu, Gpu, Play, Pause, Square } from "lucide-react";
 import { Badge, Button, Card, Notice, Stat, ms } from "@/components/ui";
 import type { ProviderState } from "@/lib/client/provider";
-import { BATCH_SIZE, UNIT_PRICE_WEI, formatEth } from "@/lib/config";
+import { UNIT_PRICE_WEI, formatEth } from "@/lib/config";
 import { useProvider } from "./useProvider";
 
 export default function ProviderPage() {
@@ -24,8 +24,7 @@ const PHASE_TEXT: Record<ProviderState["phase"], string> = {
 
 function ProviderView() {
   const { wallet, mismatch } = useSession();
-  const { gpu, backend, setBackend, state, log, me, start, pause, resume, stop } = useProvider(wallet);
-  const running = state && ["loading", "qualifying", "ready", "working", "paused"].includes(state.phase);
+  const { gpu, backend, setBackend, state, log, me, running, start, pause, resume, stop } = useProvider(wallet);
 
   const phase = state?.phase ?? "idle";
   return (
@@ -37,7 +36,7 @@ function ProviderView() {
             {PHASE_TEXT[phase]}
           </Badge>
         </div>
-        <p className="mt-1 text-[15px] text-muted">Keep this tab open to process batches of up to {BATCH_SIZE} passages.</p>
+        <p className="mt-1 text-[15px] text-muted">Keep this tab open. Sharing continues across Idleware pages.</p>
       </div>
       {me && !me.inPool && <Notice tone="bad">This wallet isn’t in the class pool. Ask the coordinator to add it.</Notice>}
 

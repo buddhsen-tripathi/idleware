@@ -42,6 +42,9 @@ export class ProviderRuntime {
   private stopped = false;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private onPageHide = () => this.beaconOffline();
+  private onVisible = () => {
+    if (!document.hidden && !this.stopped) void this.beat();
+  };
 
   constructor(
     backend: Backend,
@@ -64,11 +67,13 @@ export class ProviderRuntime {
         if (typeof p.progress === "number") this.set({ download: p.progress });
       });
       const coldStartMs = await this.embedder.load();
+      if (this.stopped) return;
       this.set({ phase: "qualifying", coldStartMs, download: undefined });
 
       // First inference (includes shader/kernel compilation), then a timed warm run.
       const first = await this.embedder.embed(QUALIFICATION_PASSAGES);
       const warm = await this.embedder.embed(QUALIFICATION_PASSAGES);
+      if (this.stopped) return;
       const warmRate = QUALIFICATION_PASSAGES.length / (warm.ms / 1000);
       const res = await api<{ minCosine: number }>("/api/providers/qualify", {
         body: {
@@ -97,6 +102,7 @@ export class ProviderRuntime {
 
     this.heartbeat = setInterval(() => this.beat(), HEARTBEAT_MS);
     window.addEventListener("pagehide", this.onPageHide);
+    document.addEventListener("visibilitychange", this.onVisible);
     this.loop();
   }
 
@@ -223,6 +229,7 @@ export class ProviderRuntime {
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.heartbeat = null;
     window.removeEventListener("pagehide", this.onPageHide);
+    document.removeEventListener("visibilitychange", this.onVisible);
     this.embedder?.terminate();
     this.embedder = null;
   }
