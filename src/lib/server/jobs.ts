@@ -271,6 +271,7 @@ export function closedAt(job: JobRow): number | null {
  * build the receipt the requester approves on-chain. Idempotent.
  */
 export function prepareSettlement(job: JobRow, now = Date.now()) {
+  if (isExpired(job, now)) throw new HttpError(409, "expired", "The deadline passed. Use refund instead.");
   if (job.status === "settling" && job.receipt_json) {
     return {
       counts: JSON.parse(job.settle_counts_json!) as number[],
@@ -279,7 +280,6 @@ export function prepareSettlement(job: JobRow, now = Date.now()) {
     };
   }
   if (job.status !== "funded") throw new HttpError(409, "not_open", "Only a funded, unsettled job can be settled");
-  if (isExpired(job, now)) throw new HttpError(409, "expired", "The deadline passed. Use refund instead.");
 
   const d = db();
   return d.transaction(() => {

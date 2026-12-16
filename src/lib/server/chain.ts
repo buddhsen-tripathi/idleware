@@ -43,7 +43,12 @@ export function isTxHash(v: unknown): v is Hex {
   return typeof v === "string" && /^0x[0-9a-fA-F]{64}$/.test(v);
 }
 
-/** Fetch a confirmed, successful receipt of a call to the escrow contract on the right chain. */
+export function confirmationsRequired() {
+  const n = Number(process.env.MIN_CONFIRMATIONS);
+  return Number.isSafeInteger(n) && n > 0 ? BigInt(n) : 1n;
+}
+
+/** Verify the network, successful receipt and escrow emitter. Callers must match the event and job ID. */
 export async function confirmedEscrowReceipt(txHash: Hex): Promise<{ receipt: TransactionReceipt; blockTime: bigint }> {
   const client = publicClient();
   const escrow = requireEscrow();
@@ -57,10 +62,12 @@ export async function confirmedEscrowReceipt(txHash: Hex): Promise<{ receipt: Tr
     throw new HttpError(409, "not_confirmed", "Transaction is not confirmed yet. Try again shortly.");
   }
   if (receipt.status !== "success") throw new HttpError(422, "tx_failed", "Transaction reverted");
-  if (!receipt.to || !isAddressEqual(receipt.to, escrow)) {
-    throw new HttpError(422, "wrong_contract", "Transaction was not sent to the escrow contract");
+  // A wallet may route the call through another contract. Only the configured
+  // escrow can emit a log at its own address, regardless of the outer target.
+  if (!receipt.logs.some((log) => isAddressEqual(log.address, escrow))) {
+    throw new HttpError(422, "wrong_contract", "Transaction has no events from the configured escrow");
   }
-  const minConf = BigInt(Number(process.env.MIN_CONFIRMATIONS ?? "1") || 1);
+  const minConf = confirmationsRequired();
   const head = await client.getBlockNumber({ cacheTime: 0 });
   if (head - receipt.blockNumber + 1n < minConf) {
     throw new HttpError(409, "not_confirmed", "Waiting for more confirmations");
@@ -81,12 +88,13 @@ export function escrowEvents<N extends "JobFunded" | "JobSettled" | "JobRefunded
 
 export const STATUS = { None: 0, Open: 1, Settled: 2, Refunded: 3 } as const;
 
-export async function readJobStatus(chainJobId: Hex): Promise<number> {
+export async function readJobStatus(chainJobId: Hex, blockNumber: bigint): Promise<number> {
   const result = await publicClient().readContract({
     address: requireEscrow(),
     abi: escrowAbi,
     functionName: "getJob",
     args: [chainJobId],
+    blockNumber,
   });
   return Number(result[7]);
 }
