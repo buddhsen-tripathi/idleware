@@ -54,8 +54,7 @@ not cover backups, exports or copies held by providers.
 | `public/data/` | 60 sample course descriptions and the five evaluation queries |
 
 Routes in `src/app/api/` handle HTTP and login checks. Shared UI lives in `src/components/`. The requester
-keeps provider selection, spot checks and output in separate components beside their pages. The provider
-page uses `useProvider` to manage its browser worker and polling.
+keeps provider selection, spot checks and output in separate components beside their pages. The root layout keeps the provider worker alive across page changes. The provider page loads the account summary only while visible.
 
 ## API
 
@@ -136,7 +135,14 @@ login messages are bound to it. Set `CLASS_POOL` to the comma-separated provider
 
 The app opens on **New job**. Prepare a CSV or paste text locally, then connect MetaMask to choose providers.
 **Review job** shows the deposit and payment terms before you fund. Reopen drafts and results from **My jobs**.
-Keep the job page open for spot checks. Withdraw escrow credit from the sidebar, available from the menu on mobile.
+Keep the job page open for spot checks. Regular progress requests stop when work finishes. If the wallet closes
+before the coordinator receives the confirmation, reopen the job or use **Check status** to recover its on-chain
+receipt. Withdraw escrow credit from the sidebar, available from the menu on mobile.
+
+To test with one wallet, open **Provider**, select CPU or GPU, click **Start sharing** and wait for **Ready**.
+In the same tab, go to **New job**, choose **Use sample** and select your wallet. Sharing continues across
+Idleware pages until you stop, sign out, change accounts, reload or close the tab. Browsers may suspend inactive
+tabs. Use **Provider → Stop** when done.
 
 ## Demo script
 

@@ -1,6 +1,6 @@
 "use client";
 import { CheckCircle2, Timer } from "lucide-react";
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import type { Address, Hex } from "viem";
 import { RequireSession } from "@/components/WalletButton";
 import { WalletLabel } from "@/components/WalletLabel";
@@ -9,9 +9,10 @@ import { Badge, Button, Card, Notice, ProgressBar, Stat, ms, short } from "@/com
 import { api } from "@/lib/client/api";
 import { confirmFunding, confirmTx } from "@/lib/client/jobs";
 import { errorMessage } from "@/lib/client/wallet";
-import { JOB_POLL_MS, explorerTx, formatEth } from "@/lib/config";
+import { explorerTx, formatEth } from "@/lib/config";
 import type { JobView } from "@/lib/server/job-queries";
 import { OutputPanel } from "./OutputPanel";
+import { useJob } from "./useJob";
 import { SpotChecks } from "./SpotChecks";
 
 export default function JobPage({ params }: { params: Promise<{ id: string }> }) {
@@ -40,41 +41,25 @@ function TxLink({ hash, label }: { hash: string | null; label: string }) {
   );
 }
 
-function useNow(intervalMs = 1000) {
+function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    if (!active) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [intervalMs]);
+  }, [active]);
   return now;
 }
 
 function JobDashboard({ id }: { id: string }) {
   const { wallet, escrow } = useSession();
-  const [job, setJob] = useState<JobView | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { job, loadError, refresh } = useJob(id);
   const [action, setAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const now = useNow();
-
-  const refresh = useCallback(async () => {
-    try {
-      setJob(await api<JobView>(`/api/jobs/${id}`));
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(errorMessage(err));
-    }
-  }, [id]);
-
-  // Poll once per second while the job is live.
-  useEffect(() => {
-    refresh();
-    const t = setInterval(refresh, JOB_POLL_MS);
-    return () => clearInterval(t);
-  }, [refresh]);
+  const now = useNow(!!job && !job.expired && (job.status === "funded" || job.status === "settling"));
 
   if (!escrow) return <Notice tone="warn">Escrow is unavailable. Restore the original contract configuration to access this job.</Notice>;
-  if (loadError && !job) return <Notice tone="bad">{loadError}</Notice>;
+  if (loadError && !job) return <Notice tone="bad">{loadError} <button className="underline" onClick={() => refresh()}>Retry</button></Notice>;
   if (!job) return <p className="text-sm text-black/50">Loading…</p>;
 
   const remaining = job.deadlineAt ? Math.max(0, job.deadlineAt - now) : null;
@@ -126,7 +111,8 @@ function JobDashboard({ id }: { id: string }) {
       await confirmTx(`/api/jobs/${job.id}/settle`, tx);
       await refresh();
     } catch (err) {
-      setActionError(errorMessage(err));
+      const latest = await refresh();
+      if (latest?.status !== "settled" && latest?.status !== "refunded") setActionError(errorMessage(err));
     } finally {
       setAction(null);
     }
@@ -142,7 +128,8 @@ function JobDashboard({ id }: { id: string }) {
       await confirmTx(`/api/jobs/${job.id}/refund`, tx);
       await refresh();
     } catch (err) {
-      setActionError(errorMessage(err));
+      const latest = await refresh();
+      if (latest?.status !== "settled" && latest?.status !== "refunded") setActionError(errorMessage(err));
     } finally {
       setAction(null);
     }
@@ -168,7 +155,8 @@ function JobDashboard({ id }: { id: string }) {
       </div>
 
       {job.waitingFor && <Notice tone="warn">Waiting for {job.waitingFor}. Work resumes automatically.</Notice>}
-      {actionError && <Notice tone="bad">{actionError}</Notice>}
+      {loadError && <Notice tone="warn">{loadError} <button className="underline" onClick={() => refresh()}>Retry</button></Notice>}
+      {actionError && job.status !== "settled" && job.status !== "refunded" && <Notice tone="bad">{actionError}</Notice>}
       {action && <Notice tone="accent">{action}</Notice>}
 
       {job.status === "draft" && <DraftPanel job={job} busy={!!action} onFund={fundDraft} />}
@@ -233,7 +221,15 @@ function JobDashboard({ id }: { id: string }) {
               </ul>
             </Card>
 
-            <Card title="Escrow">
+            <Card
+              title="Escrow"
+              right={(job.status === "settling" || (job.status === "funded" && job.expired)) && (
+                <button className="text-xs text-accent hover:underline" disabled={!!action} onClick={() => refresh()}>
+                  Check status
+                </button>
+              )}
+            >
+              {job.syncPending && <Notice tone="warn">Couldn’t verify the on-chain status. Check again before retrying.</Notice>}
               <div className="space-y-1 text-sm">
                 <div>
                   Deposit <span className="mono">{formatEth(BigInt(job.quoteWei))}</span> test ETH ({job.rowCount} ×{" "}
@@ -259,7 +255,7 @@ function JobDashboard({ id }: { id: string }) {
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {(job.status === "funded" || job.status === "settling") && !job.expired && (
-                  <Button busy={!!action} onClick={settle}>
+                  <Button disabled={job.syncPending} busy={!!action} onClick={settle}>
                     {job.status === "settling"
                       ? "Finish settlement"
                       : unfinished
@@ -268,14 +264,14 @@ function JobDashboard({ id }: { id: string }) {
                   </Button>
                 )}
                 {(job.status === "funded" || job.status === "settling") && job.expired && (
-                  <Button variant="secondary" busy={!!action} onClick={refund}>
+                  <Button variant="secondary" disabled={job.syncPending} busy={!!action} onClick={refund}>
                     Refund deposit
                   </Button>
                 )}
               </div>
               {job.status === "settling" && !job.expired && (
                 <p className="mt-2 text-xs text-muted">
-                  Work is frozen. Approve the receipt in MetaMask before the deadline.
+                  Work is frozen. Check MetaMask for a pending transaction before retrying.
                 </p>
               )}
             </Card>

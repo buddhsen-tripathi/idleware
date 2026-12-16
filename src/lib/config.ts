@@ -25,7 +25,7 @@ export const BATCH_SIZE = 16;
 export const LEASE_TTL_MS = 60_000;
 export const LEASE_RENEW_MS = 15_000;
 export const IDLE_POLL_MS = 2_000;
-export const JOB_POLL_MS = 1_000;
+export const JOB_POLL_MS = 2_000;
 /** A provider counts as ready if it was seen within this window. */
 export const READY_WINDOW_MS = 30_000;
 export const HEARTBEAT_MS = 10_000;

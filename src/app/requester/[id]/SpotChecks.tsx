@@ -24,14 +24,14 @@ interface CheckLog {
   at: number;
 }
 
-export function SpotChecks({ job, refresh }: { job: JobView; refresh: () => Promise<void> }) {
+export function SpotChecks({ job, refresh }: { job: JobView; refresh: () => Promise<unknown> }) {
   const { id, pendingReviews } = job;
   const live = job.status === "funded" && !job.expired;
   const reviewing = useRef(false);
   const [checks, setChecks] = useState<CheckLog[]>([]);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  // Recompute one random row from each submitted batch on the requester's CPU.
+  // Watch each new snapshot. A new batch can replace the previous one without changing the count.
   useEffect(() => {
     if (!live || pendingReviews === 0 || reviewing.current) return;
     reviewing.current = true;
@@ -64,14 +64,14 @@ export function SpotChecks({ job, refresh }: { job: JobView; refresh: () => Prom
           );
         }
         setCheckError(null);
+        void refresh();
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 409)) setCheckError(errorMessage(err));
       } finally {
         reviewing.current = false;
-        refresh();
       }
     })();
-  }, [live, pendingReviews, id, refresh]);
+  }, [live, pendingReviews, id, job, refresh]);
 
   return (
     <>
