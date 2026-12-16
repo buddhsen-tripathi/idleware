@@ -99,7 +99,7 @@ function EvalView() {
     <div className="space-y-5">
       <div className="max-w-3xl">
         <h1>Evaluate</h1>
-        <p className="mt-1.5 text-muted">Compare five warm runs per label. Record remote runs from a completed job.</p>
+        <p className="mt-1.5 text-muted">Compare indexing speed and search quality across runs.</p>
       </div>
 
       <Card title="Local baseline">

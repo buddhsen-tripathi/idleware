@@ -36,7 +36,7 @@ function ProviderView() {
             {PHASE_TEXT[phase]}
           </Badge>
         </div>
-        <p className="mt-1 text-[15px] text-muted">Keep this tab open. Sharing continues across Idleware pages.</p>
+        <p className="mt-1 text-[15px] text-muted">Use your CPU or GPU to index text and earn test ETH.</p>
       </div>
       {me && !me.inPool && <Notice tone="bad">This wallet isn’t in the class pool. Ask the coordinator to add it.</Notice>}
 
