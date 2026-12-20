@@ -24,8 +24,8 @@ export function useJob(id: string) {
       if (controller.signal.aborted) return;
       setJob(next);
       setLoadError(null);
-      // Only unfinished jobs need regular reads. Background reviews still need
-      // to progress if the requester is looking at a different browser tab.
+      // Only unfinished jobs need regular reads. The server checks batches
+      // whether or not this page is open.
       if (next.status === "funded" && !next.complete && !next.expired) {
         timer.current = setTimeout(load, document.hidden ? 10_000 : JOB_POLL_MS);
       } else if ((next.status === "funded" || next.status === "settling") && !next.expired && next.deadlineAt) {

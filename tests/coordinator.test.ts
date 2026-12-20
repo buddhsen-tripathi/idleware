@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import { createSiweMessage } from "viem/siwe";
 import { BATCH_SIZE, LEASE_TTL_MS, RETENTION_MS, UNIT_PRICE_WEI } from "@/lib/config";
@@ -17,7 +17,8 @@ import { saveRun } from "@/lib/server/evaluation";
 import { jobOutput, jobView, listJobs } from "@/lib/server/job-queries";
 import { purgeExpiredData } from "@/lib/server/retention";
 import { qualify } from "@/lib/server/providers";
-import { leaseBatch, pendingReviews, recordReview, renewLease, submitResult } from "@/lib/server/scheduler";
+import { leaseBatch, recordReview, renewLease, submitResult } from "@/lib/server/scheduler";
+import { finishSpotChecks, runSpotChecks } from "@/lib/server/spot-check";
 import { QUALIFICATION_PASSAGES } from "@/lib/qualification";
 
 const REQ = "0x1111111111111111111111111111111111111111";
@@ -256,12 +257,8 @@ describe("leasing, recovery and review", () => {
     fund(d.id);
     const l = leaseBatch(P1, `dev-${P1}`, T0 + 1000).lease!;
     submitResult(P1, { leaseId: l.leaseId, token: l.token, results: vectorsFor(l) }, T0 + 2000);
-    const [batch] = pendingReviews(REQ, d.id);
-    expect(batch.rows).toHaveLength(16);
-    expect(batch.rows[0].vector[5]).toBeCloseTo(unit(100)[5], 5);
-    expect(recordReview(REQ, { leaseId: l.leaseId, sampledRowId: "r3", cosine: 0.9995 }, T0 + 3000).verdict).toBe("accepted");
-    expectHttp(() => recordReview(REQ, { leaseId: l.leaseId, sampledRowId: "r3", cosine: 1 }, T0 + 3000), 409);
-    expectHttp(() => recordReview(P1, { leaseId: l.leaseId, sampledRowId: "r3", cosine: 1 }, T0 + 3000), 404);
+    expect(recordReview({ leaseId: l.leaseId, sampledRowId: "r3", cosine: 0.9995 }, T0 + 3000).verdict).toBe("accepted");
+    expectHttp(() => recordReview({ leaseId: l.leaseId, sampledRowId: "r3", cosine: 1 }, T0 + 3000), 409);
     const v = jobView(getJob(d.id)!, T0 + 3000);
     expect(v.counts.accepted).toBe(16);
     expect(listJobs(REQ)[0].counts).toEqual(v.counts);
@@ -274,12 +271,12 @@ describe("leasing, recovery and review", () => {
     fund(d.id);
     const l = leaseBatch(P1, `dev-${P1}`, T0 + 1000).lease!;
     submitResult(P1, { leaseId: l.leaseId, token: l.token, results: vectorsFor(l) }, T0 + 2000);
-    expect(recordReview(REQ, { leaseId: l.leaseId, sampledRowId: "r0", cosine: 0.5 }, T0 + 3000).verdict).toBe("quarantined");
+    expect(recordReview({ leaseId: l.leaseId, sampledRowId: "r0", cosine: 0.5 }, T0 + 3000).verdict).toBe("quarantined");
     expect(leaseBatch(P1, `dev-${P1}`, T0 + 4000).lease).toBeNull();
     const retry = leaseBatch(P2, `dev-${P2}`, T0 + 4000).lease!;
     expect(retry.rows).toHaveLength(16);
     submitResult(P2, { leaseId: retry.leaseId, token: retry.token, results: vectorsFor(retry) }, T0 + 5000);
-    recordReview(REQ, { leaseId: retry.leaseId, sampledRowId: "r0", cosine: 0.1 }, T0 + 6000);
+    recordReview({ leaseId: retry.leaseId, sampledRowId: "r0", cosine: 0.1 }, T0 + 6000);
     expect(db().prepare("SELECT vectors FROM leases WHERE id=?").get(l.leaseId)).toEqual({ vectors: null });
     const v = jobView(getJob(d.id)!, T0 + 6000);
     expect(v.counts.failed).toBe(16);
@@ -302,7 +299,7 @@ describe("leasing, recovery and review", () => {
     const a = leaseBatch(P1, `dev-${P1}`, T0 + 1000).lease!;
     const b = leaseBatch(P2, `dev-${P2}`, T0 + 1000).lease!;
     submitResult(P2, { leaseId: b.leaseId, token: b.token, results: vectorsFor(b, 300) }, T0 + 2000);
-    recordReview(REQ, { leaseId: b.leaseId, sampledRowId: b.rows[0].rowId, cosine: 0.999 }, T0 + 2500);
+    recordReview({ leaseId: b.leaseId, sampledRowId: b.rows[0].rowId, cosine: 0.999 }, T0 + 2500);
     const out = jobOutput(getJob(d.id)!, false);
     expect(out.rows.map((r) => r.id)).toEqual(rows(20).map((r) => r.id));
     expect(out.missingCount).toBe(16);
@@ -330,9 +327,8 @@ describe("leasing, recovery and review", () => {
     const job = fund(d.id);
     const lease = leaseBatch(P1, `dev-${P1}`, T0 + 1000).lease!;
     submitResult(P1, { leaseId: lease.leaseId, token: lease.token, results: vectorsFor(lease) }, T0 + 2000);
-    expect(pendingReviews(REQ, d.id)).toHaveLength(1);
+    expect(jobView(getJob(d.id)!, T0 + 2000).counts.review).toBe(4);
     purgeExpiredData(job.deadline_at! + RETENTION_MS);
-    expect(pendingReviews(REQ, d.id)).toEqual([]);
     expect(db().prepare("SELECT vectors FROM leases WHERE id=?").get(lease.leaseId)).toEqual({ vectors: null });
   });
 
@@ -345,6 +341,108 @@ describe("leasing, recovery and review", () => {
     expect(purgeExpiredData(afterDeadline + RETENTION_MS - 1).purged).toBe(0);
     expect(purgeExpiredData(afterDeadline + RETENTION_MS).purged).toBe(1);
     expectHttp(() => jobOutput(getJob(d.id)!, true), 410, "purged");
+  });
+});
+
+describe("coordinator spot checks", () => {
+  const clock = () => T0 + 3000;
+  /** The honest answer for `vectorsFor`: row i of the first batch is unit(100 + i). */
+  const honest = async (texts: string[]) => texts.map((t) => unit(100 + Number(t.split(" ").pop())));
+
+  beforeEach(() => {
+    qualifyProvider(P1, "gpu");
+    qualifyProvider(P2, "cpu");
+  });
+
+  function submit(wallet: string, seed = 100) {
+    const l = leaseBatch(wallet, `dev-${wallet}`, T0 + 1000).lease!;
+    submitResult(wallet, { leaseId: l.leaseId, token: l.token, results: vectorsFor(l, seed) }, T0 + 2000);
+    return l;
+  }
+
+  it("checks every submitted batch without the requester and reports the verdicts", async () => {
+    const d = draft(20, [P1, P2]);
+    fund(d.id);
+    submit(P1);
+    submit(P2, 116);
+    expect(jobOutput(getJob(d.id)!, false).missingCount).toBe(20); // nothing is released before the check
+    await runSpotChecks(honest, clock);
+    const v = jobView(getJob(d.id)!, T0 + 3000);
+    expect(v.counts.accepted).toBe(20);
+    expect(v.complete).toBe(true);
+    expect(v.checks).toHaveLength(2);
+    for (const c of v.checks) {
+      expect(c.verdict).toBe("accepted");
+      expect(c.cosine).toBeCloseTo(1, 5);
+    }
+  });
+
+  it("quarantines a wrong batch and accepts the other provider's retry", async () => {
+    const d = draft(16, [P1, P2]);
+    fund(d.id);
+    submit(P1, 500);
+    await runSpotChecks(honest, clock);
+    expect(jobView(getJob(d.id)!, T0 + 3000)).toMatchObject({ quarantined: 1, counts: { pending: 16, accepted: 0 } });
+    submit(P2);
+    await runSpotChecks(honest, clock);
+    const v = jobView(getJob(d.id)!, T0 + 3000);
+    expect(v.providers.map((p) => p.accepted)).toEqual([0, 16]);
+  });
+
+  it("keeps batches in review when the model fails, then retries", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      const d = draft(4, [P1]);
+      fund(d.id);
+      submit(P1);
+      let calls = 0;
+      const flaky = async (texts: string[]) => {
+        if (calls++ === 0) throw new Error("model unavailable");
+        return honest(texts);
+      };
+      await runSpotChecks(flaky, clock);
+      expect(jobView(getJob(d.id)!, T0 + 3000).counts.review).toBe(4);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(jobView(getJob(d.id)!, T0 + 3000).counts.accepted).toBe(4);
+    } finally {
+      vi.useRealTimers();
+      error.mockRestore();
+    }
+  });
+
+  it("checks submitted work before settlement so it is paid", async () => {
+    const d = draft(20, [P1, P2]);
+    fund(d.id);
+    submit(P1);
+    await expect(
+      finishSpotChecks(d.id, async () => { throw new Error("model unavailable"); }, clock),
+    ).rejects.toMatchObject({ status: 503, code: "checks_unfinished" });
+    expect(getJob(d.id)!.status).toBe("funded");
+    await finishSpotChecks(d.id, honest, clock);
+    expect(prepareSettlement(getJob(d.id)!, T0 + 3000).counts).toEqual([16, 0]);
+  });
+
+  it("credits once when settlement and the queue check the same batch", async () => {
+    const d = draft(16, [P1]);
+    fund(d.id);
+    submit(P1);
+    await Promise.all([runSpotChecks(honest, clock), finishSpotChecks(d.id, honest, clock)]);
+    const v = jobView(getJob(d.id)!, T0 + 3000);
+    expect(v.providers[0].accepted).toBe(16);
+    expect(v.checks).toHaveLength(1);
+  });
+
+  it("drops a check that finishes after the deadline", async () => {
+    const d = draft(4, [P1]);
+    fund(d.id);
+    submit(P1);
+    let now = T0 + 3000;
+    await runSpotChecks(async (texts) => {
+      now = T0 + 600_000;
+      return honest(texts);
+    }, () => now);
+    expect(jobView(getJob(d.id)!, now).counts).toMatchObject({ review: 4, accepted: 0 });
   });
 });
 

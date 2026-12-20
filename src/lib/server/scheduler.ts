@@ -14,7 +14,7 @@ import {
 import { checkVector } from "../vectors";
 import { db, fromBlob, toBlob } from "./db";
 import { HttpError } from "./http";
-import { getJob, isOpenForWork, jobProviders, requireOwnedJob, type JobRow } from "./jobs";
+import { getJob, isOpenForWork, jobProviders, type JobRow } from "./jobs";
 import { matchesCompute, requireDevice } from "./providers";
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -214,7 +214,7 @@ export interface ResultInput {
 
 /**
  * Accept results only from the active lease owner with the right token. Check
- * row IDs and vectors, then freeze the batch for the requester's review.
+ * row IDs and vectors, then freeze the batch for the coordinator's spot check.
  */
 export function submitResult(wallet: string, input: ResultInput, now = Date.now()) {
   let lease: LeaseRow;
@@ -279,53 +279,41 @@ export function submitResult(wallet: string, input: ResultInput, now = Date.now(
   return { status: "review", rows: expected.length };
 }
 
-/** Batches awaiting the requester's spot check, with their texts and vectors. */
-export function pendingReviews(wallet: string, jobId: string) {
-  const job = requireOwnedJob(jobId, wallet);
-  if (job.purged_at) return [];
-  const leases = db()
-    .prepare("SELECT * FROM leases WHERE job_id=? AND status='review' ORDER BY submitted_at")
-    .all(job.id) as LeaseRow[];
-  const textOf = db().prepare("SELECT text FROM rows WHERE job_id=? AND row_id=?");
-  return leases.map((l) => {
-    const ids = JSON.parse(l.row_ids_json) as string[];
-    return {
-      leaseId: l.id,
-      provider: l.provider,
-      backend: l.backend,
-      submittedAt: l.submitted_at,
-      rows: ids.map((rowId, i) => ({
-        rowId,
-        text: (textOf.get(job.id, rowId) as { text: string | null } | undefined)?.text ?? "",
-        vector: fromBlob(l.vectors!, i * EMBEDDING_DIMS, EMBEDDING_DIMS),
-      })),
-    };
-  });
+/** One row of a batch awaiting its spot check, chosen by `pick(rowCount)`. */
+export function submittedRow(leaseId: string, pick: (count: number) => number) {
+  const lease = getLease(leaseId);
+  if (!lease || lease.status !== "review") return null;
+  const ids = JSON.parse(lease.row_ids_json) as string[];
+  const index = pick(ids.length);
+  const row = db().prepare("SELECT text FROM rows WHERE job_id=? AND row_id=?").get(lease.job_id, ids[index]) as
+    | { text: string | null }
+    | undefined;
+  if (!row?.text || !lease.vectors) throw new Error("Submitted batch has no data");
+  return { rowId: ids[index], text: row.text, vector: fromBlob(lease.vectors, index * EMBEDDING_DIMS, EMBEDDING_DIMS) };
 }
 
 export interface ReviewInput {
-  leaseId: unknown;
-  sampledRowId: unknown;
-  cosine: unknown;
+  leaseId: string;
+  sampledRowId: string;
+  cosine: number;
 }
 
 /**
- * Record the requester's verdict for one batch. The verdict follows from the
- * requester's CPU recomputation of a randomly chosen row. Passing credits every
- * row atomically; the unique (job, row) credit key prevents double credit.
+ * Record the verdict for one batch from the coordinator's own CPU recomputation
+ * of a randomly chosen row (see spot-check.ts). Not reachable from any route.
+ * Passing credits every row atomically; the unique (job, row) credit key
+ * prevents double credit.
  */
-export function recordReview(wallet: string, input: ReviewInput, now = Date.now()) {
+export function recordReview(input: ReviewInput, now = Date.now()) {
   const lease = getLease(input.leaseId);
   if (!lease) throw new HttpError(404, "no_lease", "Unknown batch");
-  const job = requireOwnedJob(lease.job_id, wallet);
+  const job = getJob(lease.job_id)!;
   if (lease.status !== "review") throw new HttpError(409, "not_in_review", `Batch is ${lease.status}`);
   if (!isOpenForWork(job, now)) throw new HttpError(409, "job_closed", "The job is closed for review");
   const rowIds = JSON.parse(lease.row_ids_json) as string[];
-  if (typeof input.sampledRowId !== "string" || !rowIds.includes(input.sampledRowId)) {
-    throw new HttpError(400, "bad_sample", "Sampled row is not in this batch");
-  }
-  const cos = Number(input.cosine);
-  if (!Number.isFinite(cos) || cos < -1.01 || cos > 1.01) throw new HttpError(400, "bad_cosine", "cosine out of range");
+  if (!rowIds.includes(input.sampledRowId)) throw new Error("Sampled row is not in this batch");
+  const cos = input.cosine;
+  if (!Number.isFinite(cos)) throw new Error("Reference vector is not finite");
   const pass = cos >= COSINE_THRESHOLD;
 
   const d = db();

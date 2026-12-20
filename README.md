@@ -39,7 +39,8 @@ not cover backups, exports or copies held by providers.
 | --- | --- |
 | `contracts/contracts/EmbeddingEscrow.sol` | `fundJob`, `settle`, `refundExpired`, `withdraw` (+ events) |
 | `contracts/test/EmbeddingEscrow.ts` | Invalid settlement, repeated withdrawal, reentry, failed transfer, expiry |
-| `src/lib/server/scheduler.ts` | Leases (16 rows, 60 s TTL, 15 s renewal), result checks, spot-check verdicts, requeue/quarantine |
+| `src/lib/server/scheduler.ts` | Leases (16 rows, 60 s TTL, 15 s renewal), result checks, verdicts, requeue/quarantine |
+| `src/lib/server/spot-check.ts` | Recomputes one random row per submitted batch on the coordinator's CPU |
 | `src/lib/server/jobs.ts` | Drafts, quotes, funding, settlement receipts and refunds |
 | `src/lib/server/job-queries.ts` | Wallet-scoped history, progress and ordered output |
 | `src/lib/server/evaluation.ts` | Saved benchmark scores and ownership checks |
@@ -54,7 +55,7 @@ not cover backups, exports or copies held by providers.
 | `public/data/` | 60 sample course descriptions and the five evaluation queries |
 
 Routes in `src/app/api/` handle HTTP and login checks. Shared UI lives in `src/components/`. The requester
-keeps provider selection, spot checks and output in separate components beside their pages. The root layout keeps the provider worker alive across page changes. The provider page loads the account summary only while visible.
+keeps provider selection, the spot-check log and output in separate components beside their pages. The root layout keeps the provider worker alive across page changes. The provider page loads the account summary only while visible.
 
 ## API
 
@@ -68,11 +69,10 @@ All endpoints live under `/api` and use the wallet session cookie.
 | `POST /api/jobs/{id}/fund` | Verify the confirmed `JobFunded` event: chain, contract, owner, providers, rows, price, manifest, deposit, duration. A funding event can be used once. |
 | `POST /api/lease` | Up to 16 pending rows + random token for an eligible, qualified device. One active batch per provider; idle → `retryAfterMs: 2000`. |
 | `POST /api/lease/renew` | Extend the 60 s lease (worker renews every 15 s). |
-| `POST /api/result` | Only the active owner + token. Checks IDs (no missing/repeated), 384 finite values, norm in 0.99–1.01; freezes the batch for review. Late results get `410`. |
-| `POST /api/review` | Requester's spot-check verdict; credits every row atomically (unique job+row key) or quarantines and retries once on the other provider. |
-| `GET /api/jobs/{id}` | Progress, retries, late rejections, accepted counts, settlement state, "waiting for GPU". |
+| `POST /api/result` | Only the active owner + token. Checks IDs (no missing/repeated), 384 finite values, norm in 0.99–1.01; freezes the batch and queues the coordinator's spot check, which credits every row atomically (unique job+row key) or quarantines the batch and retries it once on the other provider. Late results get `410`. |
+| `GET /api/jobs/{id}` | Progress, retries, late rejections, accepted counts, spot-check log, settlement state, "waiting for GPU". |
 | `GET /api/jobs/{id}/output` | Accepted vectors in input order; missing rows marked explicitly. |
-| `POST /api/jobs/{id}/receipt`, `/settle`, `/refund` | Freeze + build receipt; record `JobSettled` / `JobRefunded`. |
+| `POST /api/jobs/{id}/receipt`, `/settle`, `/refund` | Check batches already submitted, freeze + build receipt; record `JobSettled` / `JobRefunded`. |
 
 ## Run it locally (Hardhat chain)
 
@@ -135,7 +135,8 @@ login messages are bound to it. Set `CLASS_POOL` to the comma-separated provider
 
 The app opens on **New job**. Prepare a CSV or paste text locally, then connect MetaMask to choose providers.
 **Review job** shows the deposit and payment terms before you fund. Reopen drafts and results from **My jobs**.
-Keep the job page open for spot checks. Regular progress requests stop when work finishes. If the wallet closes
+The server checks submitted batches, so you can close the job page while work runs. Come back before the deadline
+to settle. Regular progress requests stop when work finishes. If the wallet closes
 before the coordinator receives the confirmation, reopen the job or use **Check status** to recover its on-chain
 receipt. Withdraw escrow credit from the sidebar, available from the menu on mobile.
 
@@ -170,9 +171,11 @@ npm run typecheck
 
 ## Limits (by design for the first release)
 
-- The spot check samples one row per batch: it catches a single corrupt row in a 16-row batch 6.25% of the time and
+- The coordinator's spot check samples one row per batch: it catches a single corrupt row in a 16-row batch 6.25% of the time and
   cannot prove which hardware ran it. Use trusted classmates; use *Run full comparison* on the evaluation dataset.
+- Requesters and providers trust the coordinator to run the spot checks honestly. Accepted vectors can be exported
+  before settlement.
 - The contract enforces arithmetic only. It trusts the requester's counts, and a requester who never settles can let
   the job expire, recover the deposit and leave providers unpaid. Both views disclose this before work starts.
-- Settling freezes the job: rows not yet accepted are not paid.
+- Settling checks batches already submitted, then freezes the job: rows still pending or computing are not paid.
 - Not built yet: a general-purpose proxy, developer API keys, WebSockets.

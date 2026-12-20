@@ -65,7 +65,7 @@ export class Embedder {
   }
 }
 
-/** Shared CPU embedder for spot checks, search and token counting. */
+/** Shared CPU embedder for search, full comparison and token counting. */
 let shared: Embedder | null = null;
 let sharedLoad: Promise<Embedder> | null = null;
 

@@ -35,7 +35,7 @@ export const NORM_MIN = 0.99;
 export const NORM_MAX = 1.01;
 /**
  * Spot-check threshold: cosine similarity between a provider's vector and the
- * requester's CPU recomputation. Frozen before benchmarking; validate it with
+ * coordinator's CPU recomputation. Frozen before benchmarking; validate it with
  * the /calibrate page on 50 known passages first.
  */
 export const COSINE_THRESHOLD = 0.99;

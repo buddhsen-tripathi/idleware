@@ -94,10 +94,12 @@ function JobDashboard({ id }: { id: string }) {
 
   const settle = async () => {
     if (!wallet) return;
+    // The server checks submitted batches before it freezes the job.
+    const unsubmitted = job.counts.pending + job.counts.leased;
     if (
-      unfinished > 0 &&
+      unsubmitted > 0 &&
       !confirm(
-        `${unfinished} rows are not accepted yet and will not be paid. Settling stops all work on this job. Continue?`,
+        `${unsubmitted} rows are not finished yet and will not be paid. Settling stops all work on this job. Continue?`,
       )
     )
       return;
@@ -279,7 +281,7 @@ function JobDashboard({ id }: { id: string }) {
 
           {job.counts.accepted > 0 && !job.purged && <OutputPanel job={job} />}
 
-          <SpotChecks job={job} refresh={refresh} />
+          <SpotChecks job={job} />
         </>
       )}
     </div>

@@ -25,6 +25,23 @@ function acceptedByProvider(job: JobRow): { address: string; accepted: number }[
   return jobProviders(job).map((address) => ({ address, accepted: map.get(address) ?? 0 }));
 }
 
+/** Verdicts the coordinator recorded, newest first. At most a few per 16-row batch. */
+function spotChecks(jobId: string) {
+  return db()
+    .prepare(
+      `SELECT id AS leaseId, provider, backend, sample_row_id AS rowId, sample_cosine AS cosine, status AS verdict
+       FROM leases WHERE job_id = ? AND status IN ('accepted','quarantined') ORDER BY reviewed_at DESC`,
+    )
+    .all(jobId) as {
+    leaseId: string;
+    provider: string;
+    backend: string;
+    rowId: string;
+    cosine: number;
+    verdict: "accepted" | "quarantined";
+  }[];
+}
+
 export function jobView(job: JobRow, now = Date.now()) {
   const counts = rowCounts(job.id);
   const providerViews: (ProviderView & { accepted: number })[] = acceptedByProvider(job).map(({ address, accepted }) => {
@@ -39,12 +56,7 @@ export function jobView(job: JobRow, now = Date.now()) {
     const eligible = providerViews.filter((p) => p.ready && matchesCompute(p.backend, job.compute));
     if (eligible.length === 0) waitingFor = job.compute === "gpu" ? "GPU" : job.compute === "cpu" ? "CPU" : "a provider";
   }
-  const pendingReviews = (
-    db().prepare("SELECT COUNT(*) AS n FROM leases WHERE job_id = ? AND status = 'review'").get(job.id) as { n: number }
-  ).n;
-  const quarantined = (
-    db().prepare("SELECT COUNT(*) AS n FROM leases WHERE job_id = ? AND status = 'quarantined'").get(job.id) as { n: number }
-  ).n;
+  const checks = spotChecks(job.id);
   const closed = closedAt(job);
   return {
     id: job.id,
@@ -76,8 +88,8 @@ export function jobView(job: JobRow, now = Date.now()) {
     counts,
     retries: job.retries,
     lateRejections: job.late_rejections,
-    pendingReviews,
-    quarantined,
+    checks,
+    quarantined: checks.filter((c) => c.verdict === "quarantined").length,
     waitingFor,
     providers: providerViews,
   };
